@@ -5,10 +5,10 @@ import { Bot, Send, UserRound, MessageSquare, PackageSearch, BookOpen, ArrowRigh
 
 import './widget.css';
 import MessageInput from './MessageInput';
+import { WIDGET_EVENTS, liveLoop } from './live';
 import './portal.css';
 import { CustomerHistory, CustomerProfile } from './CustomerAccount';
 import CustomerProducts from './CustomerProducts';
-import { WIDGET_EVENTS, liveLoop } from './live';
 import AuthLayout, { AuthInput } from './AuthLayout';
 import CustomerEmail, { takeEmailLink } from './CustomerEmail';
 import { clearDrafts, useDrafts } from './drafts';
