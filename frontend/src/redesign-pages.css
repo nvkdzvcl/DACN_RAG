@@ -338,3 +338,20 @@
 .portalOrderResult .paymentPanel { flex-basis: 100%; margin-top: 12px; padding-top: 16px; border-top: 1px solid var(--rd-line); }
 .portalOrderResult .orderPay { flex-basis: 100%; }
 :root .customerPortal.customerPortal .myOrders button small { color: var(--rd-muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.checkoutGroup { display: grid; gap: 10px; margin: 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--rd-line); }
+.checkoutGroup legend { padding: 0; margin-bottom: 4px; font-size: 13px; font-weight: 700; color: var(--rd-ink-2); }
+.checkoutDialog textarea { min-height: 64px; padding: 10px 12px; border: 1px solid var(--rd-line-strong); border-radius: 8px; background: var(--rd-surface); color: var(--rd-ink); font: inherit; resize: vertical; }
+.checkoutDialog input[aria-invalid=true] { border-color: #dc2626; }
+.checkoutMethods label { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--rd-line); border-radius: 10px; font-weight: 500; cursor: pointer; }
+.checkoutMethods label:has(input:checked) { border-color: var(--rd-accent); background: var(--rd-accent-soft); }
+.checkoutMethods label.disabled { opacity: .55; cursor: not-allowed; }
+.checkoutMethods input { min-height: 0; margin-top: 3px; accent-color: var(--rd-accent); }
+.checkoutMethods span { display: grid; gap: 2px; }
+.checkoutMethods small { color: var(--rd-muted); font-size: 12.5px; }
+.paymentCod b { color: var(--rd-ink); }
+/* The order result's two-column dl rule must not reach the payment panel nested inside it. */
+.portalOrderResult .paymentPanel dl.paymentFacts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; border: 0; flex-basis: auto; }
+.portalOrderResult .paymentPanel .paymentFacts > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 10px; }
+.portalOrderResult .paymentPanel .paymentQr { justify-items: center; }
+.statusPill.order-awaiting { background: #fde8f0; color: #a3214f; }
+[data-theme=dark] .statusPill.order-awaiting { background: #46202f; color: #ffb0cb; }

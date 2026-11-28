@@ -80,6 +80,11 @@ def private_message(item):
             or chat['id'] != sender.get('id') or sender.get('is_bot') is not False):
         return None
     content = message.get('text')
+    contact = message.get('contact')
+    # "Share my phone number" during checkout: accepted only for the sender's own contact card.
+    if (content is None and isinstance(contact, dict) and contact.get('user_id') == sender.get('id')
+            and isinstance(contact.get('phone_number'), str) and len(contact['phone_number']) <= 20):
+        content = contact['phone_number']
     if not isinstance(content, str) or not content.strip():
         content = 'Khách gửi nội dung không phải văn bản. Tôi cần gặp nhân viên.'
     elif len(content) > 4000:
@@ -155,17 +160,32 @@ def process_next(db, bot_id):
     if incoming.conversation_id is None and incoming.state == 'pending':
         words = incoming.content.split()
         waiting_for = shop.pending(peer)
-        if words[0].lower() == '/buy' and len(words) > 1:
+        step = peer.pending_step if waiting_for else None
+        text = incoming.content.strip()
+        command = words[0].lower()
+        # Checkout steps are rewritten to internal lines here, so the phone number and address stay out of
+        # stored updates, chat messages and the AI; only the order and the pending checkout keep them.
+        if command == '/buy' and len(words) > 1:
             incoming.content = f'/buy {shop.start(db, peer, words[1])} {words[1]}'
             words = []
-        elif waiting_for and re.fullmatch(r'\d{1,6}', incoming.content.strip()):
-            outcome, order = shop.place(db, peer, int(incoming.content.strip()))
-            incoming.content = f'/order {outcome} {order.id if order else waiting_for} {incoming.content.strip()}'
+        elif command == '/pay' and len(words) > 1:
+            outcome, order = shop.place(db, peer, words[1]) if step == 'payment' else ('expired', None)
+            incoming.content = f'/order {outcome} {order.id if order else waiting_for or "-"} {words[1]}'
             words = []
-        elif words[0].lower() == '/order':
-            incoming.content, words = '/help', []  # only the bot writes /order lines; a typed one is not trusted
+        elif command == '/stopbuy':
+            shop.clear(peer)
+            incoming.content, words = '/stopbuy', []
+        elif step == 'quantity' and re.fullmatch(r'\d{1,6}', text):
+            incoming.content = f'/qty {shop.set_quantity(db, peer, int(text))} {waiting_for} {text}'
+            words = []
+        elif step == 'phone' and not text.startswith('/'):
+            incoming.content, words = '/phone ' + shop.set_phone(peer, text), []
+        elif step == 'address' and not text.startswith('/'):
+            incoming.content, words = '/addr ' + shop.set_address(peer, text), []
+        elif command in ('/order', '/qty', '/phone', '/addr'):
+            incoming.content, words = '/help', []  # only the bot writes these lines; a typed one is not trusted
         elif peer.pending_product_id:
-            peer.pending_product_id, peer.pending_at = None, None  # anything else ends the purchase
+            shop.clear(peer)  # anything else ends the purchase
         if not words:
             pass
         elif words[0].lower() == '/start' and len(words) > 1 and words[1].startswith('link_'):
@@ -210,7 +230,12 @@ def process_next(db, bot_id):
             return True
         if not db.query(Message).filter_by(conversation_id=conversation_id, external_message_id=update_key).first():
             shown = ('/start (kết nối tài khoản web)' if content.startswith('/link')
-                     else f'Số lượng: {content.split()[-1]}' if content.startswith('/order')
+                     else f'Số lượng: {content.split()[-1]}' if content.startswith('/qty')
+                     else 'Đã gửi số điện thoại nhận hàng' if content.startswith('/phone')
+                     else 'Đã gửi địa chỉ nhận hàng' if content.startswith('/addr')
+                     else 'Hủy đặt hàng' if content.startswith('/stopbuy')
+                     else 'Thanh toán: ' + ('khi nhận hàng' if content.split()[-1] == 'cod' else 'chuyển khoản')
+                     if content.startswith('/order')
                      else ' '.join(content.split()[:2]) if content.startswith(('/products', '/product', '/buy')) else content.split()[0])
             message = Message(id=str(uuid4()), conversation_id=conversation_id, sender_type='customer',
                               content=shown, external_message_id=update_key)

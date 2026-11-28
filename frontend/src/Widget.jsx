@@ -58,7 +58,7 @@ function OrderResult({ order, onAsk, onHandoff }) {
   }
   return <article className="portalOrderResult" role="status">
     <header><h2>{order.order_id}</h2><span className={`statusPill order-${order.status}`}>{label}</span></header>
-    <dl className="orderTiles">{order.product_name && <div><dt>Sản phẩm</dt><dd>{order.product_name} × {order.quantity} · {order.amount?.toLocaleString('vi-VN')}₫</dd></div>}<div><dt>Mã vận đơn</dt><dd>{order.tracking_code || 'Chưa có mã vận đơn'}</dd></div><div><dt>Trạng thái</dt><dd>{label}</dd></div></dl>
+    <dl className="orderTiles">{order.product_name && <div><dt>Sản phẩm</dt><dd>{order.product_name} × {order.quantity} · {order.amount?.toLocaleString('vi-VN')}₫</dd></div>}{order.payment_method && <div><dt>Thanh toán</dt><dd>{order.payment_method === 'cod' ? 'Khi nhận hàng' : 'Chuyển khoản VietQR'}</dd></div>}{order.address && <div><dt>Giao đến</dt><dd>{order.recipient_name} · {order.phone}<br />{order.address}</dd></div>}<div><dt>Mã vận đơn</dt><dd>{order.tracking_code || 'Chưa có mã vận đơn'}</dd></div><div><dt>Trạng thái</dt><dd>{label}</dd></div></dl>
     {order.awaiting_payment && (payment ? <PaymentPanel order={order} payment={payment} heading="THANH TOÁN" facts={false} onClose={() => setPayment(null)} />
       : <div className="orderPay"><button type="button" onClick={showPayment} disabled={payBusy}>{payBusy ? 'Đang tải...' : 'Thanh toán bằng VietQR'}</button>{payError && <p className="widgetError" role="alert">{payError}</p>}</div>)}
     {step === undefined ? <p className="orderCancelled">{order.status === 'cancelled' ? 'Đơn hàng đã hủy. Nếu bạn đã thanh toán, hỏi trợ lý về hoàn tiền hoặc gặp nhân viên.' : 'Trạng thái đơn: ' + label + '.'}</p>

@@ -170,3 +170,21 @@ def migrate(engine):
         if not connection.execute(text("SELECT version FROM schema_migrations WHERE version = 14")).first():
             connection.execute(text("UPDATE products SET stock = 10 WHERE in_stock = 1 AND stock = 0"))
             connection.execute(text("INSERT INTO schema_migrations (version) VALUES (14)"))
+        # v15: delivery details and payment method on shop orders; Telegram checkout steps (additive).
+        additions = {
+            "orders": {"recipient_name": "VARCHAR(80)", "phone": "VARCHAR(20)", "address": "VARCHAR(300)",
+                       "delivery_note": "VARCHAR(300)", "payment_method": "VARCHAR(8)", "source": "VARCHAR(16)"},
+            "telegram_peers": {"pending_step": "VARCHAR(16)", "pending_quantity": "INTEGER", "pending_phone": "VARCHAR(20)",
+                               "pending_address": "VARCHAR(300)"},
+        }
+        for table, columns in additions.items():
+            existing = {column["name"] for column in inspect(connection).get_columns(table)}
+            for name, definition in columns.items():
+                if name not in existing:
+                    connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {definition}"))
+        if not connection.execute(text("SELECT version FROM schema_migrations WHERE version = 15")).first():
+            # Shop orders before v15 were bank transfers: from a Telegram chat's customer, or from the web page.
+            connection.execute(text("UPDATE orders SET payment_method = 'bank', source = CASE WHEN customer_id IN "
+                                    "(SELECT customer_id FROM telegram_peers) THEN 'telegram' ELSE 'website' END "
+                                    "WHERE product_id IS NOT NULL AND payment_method IS NULL"))
+            connection.execute(text("INSERT INTO schema_migrations (version) VALUES (15)"))
