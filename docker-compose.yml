@@ -1,0 +1,67 @@
+# Whole system with one command:   docker compose up -d   →   http://localhost:8080
+# First start pulls qwen3:4b and embeddinggemma:300m (~3.5 GB) and indexes the 12 policy documents;
+# follow it with: docker compose logs -f ollama api   (look for "Demo seed: 12 policy documents indexed").
+# Demo accounts are listed in README.md. Change the passwords below before exposing the stack.
+name: rag-support
+
+services:
+  ollama:
+    build: ./deploy/railway-ollama
+    environment:
+      LLM_MODEL: qwen3:4b
+      EMBEDDING_MODEL: embeddinggemma:300m
+    volumes:
+      - ollama:/root/.ollama
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "OLLAMA_HOST=http://[::1]:11434 ollama list >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    # NVIDIA GPU (optional): uncomment to speed up answers.
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+
+  api:
+    build: .
+    depends_on:
+      ollama:
+        condition: service_started
+    environment:
+      APP_ENV: development            # plain http://localhost; use production behind HTTPS
+      OLLAMA_HOST: http://ollama:11434
+      LLM_MODEL: qwen3:4b
+      EMBEDDING_MODEL: embeddinggemma:300m
+      LLM_KEEP_ALIVE: 10m
+      RAG_MIN_SCORE: "0.35"
+      TELEGRAM_ENABLED: "false"       # set a bot token in .env and true to try Telegram
+      CUSTOMER_PUBLIC_URL: http://localhost:8080
+      BACKUP_INTERVAL_HOURS: "24"
+      DEMO_SEED: "true"
+      DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-Admin@Demo2026}
+      DEMO_AGENT_PASSWORD: ${DEMO_AGENT_PASSWORD:-Agent@Demo2026}
+      DEMO_CUSTOMER_EMAIL: khachhang@example.com
+      DEMO_CUSTOMER_PASSWORD: ${DEMO_CUSTOMER_PASSWORD:-Khach@Demo2026}
+    volumes:
+      - data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:10000/api/v1/health', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: ./frontend
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+
+volumes:
+  ollama:
+  data:

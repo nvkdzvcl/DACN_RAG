@@ -26,6 +26,8 @@ RUN python -m pip install --no-cache-dir --upgrade pip \
     && python -m pip install --no-cache-dir -r requirements.txt
 
 COPY --chown=app:app app/ ./app/
+# Policy documents for the demo seed (DEMO_SEED=true); the live knowledge base stays on /data.
+COPY --chown=app:app knowledge/ ./knowledge/
 
 EXPOSE 10000
 

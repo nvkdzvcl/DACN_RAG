@@ -29,6 +29,7 @@ from app.rag.vector_store import vector_store
 from app.telegram import start_telegram
 from app.api.backups import router as backups_router
 from app.services import auto_backup
+from app import demo_seed
 from app.core.proxy import allowed
 
 @asynccontextmanager
@@ -37,6 +38,7 @@ async def lifespan(app):
     backups = auto_backup.start()  # first check one minute after startup
     with engine.begin() as connection:
         connection.execute(text("UPDATE knowledge_documents SET status = 'failed', index_version = NULL, error_message = 'Xử lý bị gián đoạn. Hãy lập chỉ mục lại.' WHERE status = 'processing'"))
+    demo_seed.start()  # DEMO_SEED=true only: accounts, catalogue, orders, then policies once Ollama is up
     events.bind(asyncio.get_running_loop())
     telegram = start_telegram()
     try:
