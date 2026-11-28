@@ -336,7 +336,7 @@ Báo cáo Word ngày 22/09 đồng bộ 81 đoạn với Markdown, đủ bảy c
 - [x] Sau thao tác thành công, tải lại danh sách/chi tiết để phản ánh trạng thái và tin nhắn mới.
 - [x] Hiển thị lỗi thao tác và giới hạn nội dung gửi 4.000 ký tự.
 - [x] Xác thực/phân quyền nhân viên; thay `agent-demo` bằng ID từ phiên đăng nhập.
-- [ ] Bổ sung realtime/widget.
+- [x] Bổ sung realtime/widget: SSE cho Inbox và chat khách, dự phòng polling (28/11/2026, docs/REALTIME.md).
 - [x] Cập nhật DeCuong.md và phần báo cáo cho xác thực/tiếp nhận/trả lời; chưa nghiệm thu toàn bộ M4/M5.
 
 ## Xác thực và handoff có người phụ trách - 13/09/2026
