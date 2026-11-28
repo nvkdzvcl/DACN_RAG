@@ -24,6 +24,14 @@ Test: `python -m unittest app.tests.test_customer_auth -k own_orders` và `-k ca
 
 Telegram dùng cùng quy tắc sau khi khách kết nối tài khoản web (xem [TELEGRAM.md](TELEGRAM.md)): `/orders` liệt kê đơn của tài khoản; chat chưa kết nối không thấy đơn của tài khoản.
 
+## Mua trên web (28/11/2026)
+
+Trang **Sản phẩm** của khách có nút **Mua ngay** cho sản phẩm còn hàng và có giá. Chỉ tài khoản đã xác minh email mới đặt được (khách vãng lai thấy "Đăng nhập để mua"), để đơn vẫn xem được sau khi phiên chat kết thúc. Hộp thoại nhập số lượng 1 đến số tồn, hiện thành tiền rồi gọi `POST /api/v1/widget/products/{id}/buy`.
+
+Backend dùng chung `shop.create_order` với Telegram: trừ tồn kho bằng một UPDATE có điều kiện `stock >= số lượng`, tạo đơn `processing` gắn khách của tài khoản, số tiền chuyển = thành tiền ÷ hệ số demo trong Cài đặt. Kết quả hiện mã VietQR (qr.sepay.vn), ngân hàng, số tài khoản, số tiền và nội dung là mã đơn; nếu chưa cấu hình tài khoản nhận tiền thì đơn vẫn được tạo và báo nhân viên sẽ liên hệ.
+
+Trang **Tra đơn** liệt kê sản phẩm × số lượng và trạng thái "Chờ thanh toán"; nút **Thanh toán bằng VietQR** lấy lại mã qua `GET /api/v1/widget/orders/{id}/payment`, chỉ cho đơn của chính khách còn chờ thanh toán. Nhân viên xác nhận đã nhận tiền bằng cách đổi trạng thái đơn sang Đã thanh toán; hủy đơn trả lại tồn kho.
+
 ## Phạm vi và thời hạn
 
 - Mã có 256 bit ngẫu nhiên, dạng URL-safe dài 43 ký tự; DB chỉ lưu SHA-256. Không đặt mã trong URL, localStorage hay log ứng dụng.

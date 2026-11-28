@@ -44,3 +44,13 @@ def qr_url(config, amount, content):
     query = urlencode({'acc': config['account_no'], 'bank': config['bank_bin'], 'amount': amount, 'des': content,
                        'template': 'compact'})
     return f'https://qr.sepay.vn/img?{query}'
+
+
+def order_payment(config, order):
+    """Transfer details for one order, for the customer web page (the Telegram message shows the same)."""
+    data = {'ready': ready(config), 'amount': order.amount, 'pay_amount': order.pay_amount,
+            'divisor': int(config.get('divisor') or 1), 'content': order.id}
+    if data['ready']:
+        data |= {'bank_name': BANKS[config['bank_bin']], 'account_no': config['account_no'],
+                 'account_name': config['account_name'], 'qr_url': qr_url(config, order.pay_amount, order.id)}
+    return data
