@@ -53,8 +53,10 @@ class WebCheckoutTests(unittest.TestCase):
             db.query(CustomerAccount).filter_by(email=email).update({'email_verified': True})
             db.commit()
 
-    def buy(self, client, product_id, quantity):
-        return client.post(f'{COOKIE_PATH}/products/{product_id}/buy', json={'quantity': quantity})
+    def buy(self, client, product_id, quantity, **fields):
+        body = {'quantity': quantity, 'recipient_name': 'Nguyễn Văn A', 'phone': '091 234 5678',
+                'address': '12 Lê Lợi, Bến Nghé, Quận 1, TP.HCM', 'note': '  giao giờ   hành chính ', 'payment_method': 'bank'}
+        return client.post(f'{COOKIE_PATH}/products/{product_id}/buy', json=body | fields)
 
     def test_signed_in_customer_buys_and_sees_the_order_with_payment(self):
         self.sign_in(self.client, 'buyer@example.com')
@@ -69,7 +71,11 @@ class WebCheckoutTests(unittest.TestCase):
         self.assertEqual((pay['ready'], pay['pay_amount'], pay['bank_name'], pay['content']), (True, 39_980, 'VietinBank', order_id))
         query = parse_qs(urlsplit(pay['qr_url']).query)
         self.assertEqual((query['amount'], query['des']), (['39980'], [order_id]))
+        self.assertEqual({k: data['order'][k] for k in ('recipient_name', 'phone', 'address', 'note', 'payment_method')},
+                         {'recipient_name': 'Nguyễn Văn A', 'phone': '0912345678', 'address': '12 Lê Lợi, Bến Nghé, Quận 1, TP.HCM',
+                          'note': 'giao giờ hành chính', 'payment_method': 'bank'})
         with Session(self.engine) as db:
+            self.assertEqual(db.get(Order, order_id).source, 'website')
             self.assertEqual(db.get(Product, 'p1').stock, 3)
             self.assertEqual(db.get(Order, order_id).customer_id,
                              db.query(CustomerAccount.customer_id).filter_by(email='buyer@example.com').scalar())
@@ -84,6 +90,20 @@ class WebCheckoutTests(unittest.TestCase):
             db.get(Order, order_id).status = 'paid'
             db.commit()
         self.assertEqual(self.client.get(f'{COOKIE_PATH}/orders/{order_id}/payment').status_code, 404)
+        # The next order form is prefilled with these delivery details.
+        defaults = self.client.get(COOKIE_PATH + '/checkout').json()
+        self.assertEqual(defaults, {'recipient_name': 'Nguyễn Văn A', 'phone': '0912345678',
+                                    'address': '12 Lê Lợi, Bến Nghé, Quận 1, TP.HCM', 'bank_ready': True})
+        self.assertEqual(self.other.get(COOKIE_PATH + '/checkout').json()['address'], '')
+
+    def test_cash_on_delivery_and_invalid_delivery_details(self):
+        self.sign_in(self.client, 'buyer@example.com')
+        for bad in ({'phone': '12345'}, {'phone': '0212345678'}, {'address': 'Q1'}, {'recipient_name': ' '},
+                    {'payment_method': 'card'}, {'note': 'x' * 301}, {'extra': 1}):
+            self.assertEqual(self.buy(self.client, 'p1', 1, **bad).status_code, 422, bad)
+        data = self.buy(self.client, 'p1', 1, payment_method='cod', note=None).json()
+        self.assertEqual((data['order']['payment_method'], data['order']['awaiting_payment'], data['payment']['pay_amount']), ('cod', False, None))
+        self.assertEqual(self.client.get(f"{COOKIE_PATH}/orders/{data['order']['order_id']}/payment").status_code, 404)
 
     def test_stock_limits_unbuyable_products_and_guests(self):
         self.sign_in(self.client, 'buyer@example.com')
@@ -101,14 +121,18 @@ class WebCheckoutTests(unittest.TestCase):
         self.assertEqual(self.buy(self.guest, 'p1', 1).status_code, 403)
         self.assertEqual(TestClient(app).post(f'{COOKIE_PATH}/products/p1/buy', json={'quantity': 1}).status_code, 403)  # CSRF
 
-    def test_unconfigured_payment_still_creates_the_order(self):
+    def test_bank_transfer_needs_the_shop_account(self):
         with Session(self.engine) as db:
             payment.save(db, {**payment.settings(db), 'enabled': False})
             db.commit()
         self.sign_in(self.client, 'buyer@example.com')
-        data = self.buy(self.client, 'p1', 1).json()
-        self.assertEqual(data['payment'], {'ready': False, 'amount': 19_990_000, 'pay_amount': 19_990, 'divisor': 1000,
-                                           'content': data['order']['order_id']})
+        self.assertFalse(self.client.get(COOKIE_PATH + '/checkout').json()['bank_ready'])
+        refused = self.buy(self.client, 'p1', 1)
+        self.assertEqual(refused.status_code, 409)
+        self.assertIn('Chọn thanh toán khi nhận hàng', refused.json()['detail'])
+        self.assertEqual(self.buy(self.client, 'p1', 1, payment_method='cod').status_code, 201)
+        with Session(self.engine) as db:
+            self.assertEqual(db.get(Product, 'p1').stock, 4)
 
 
 if __name__ == '__main__':

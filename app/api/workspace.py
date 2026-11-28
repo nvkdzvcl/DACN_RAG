@@ -120,7 +120,9 @@ def order_data(order, name, product_name=None):
     return {'id': order.id, 'customer_id': order.customer_id, 'customer_name': name,
             'status': order.status, 'tracking_code': order.tracking_code, 'product_id': order.product_id,
             'product_name': product_name, 'quantity': order.quantity, 'unit_price': order.unit_price,
-            'amount': order.amount, 'pay_amount': order.pay_amount, 'created_at': order.created_at}
+            'amount': order.amount, 'pay_amount': order.pay_amount, 'created_at': order.created_at,
+            'payment_method': order.payment_method, 'source': order.source, 'recipient_name': order.recipient_name,
+            'phone': order.phone, 'address': order.address, 'delivery_note': order.delivery_note}
 
 
 @router.get('/customers')

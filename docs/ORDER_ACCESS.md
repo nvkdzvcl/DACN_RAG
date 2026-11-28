@@ -32,6 +32,8 @@ Backend dùng chung `shop.create_order` với Telegram: trừ tồn kho bằng m
 
 Trang **Tra đơn** liệt kê sản phẩm × số lượng và trạng thái "Chờ thanh toán"; nút **Thanh toán bằng VietQR** lấy lại mã qua `GET /api/v1/widget/orders/{id}/payment`, chỉ cho đơn của chính khách còn chờ thanh toán. Nhân viên xác nhận đã nhận tiền bằng cách đổi trạng thái đơn sang Đã thanh toán; hủy đơn trả lại tồn kho.
 
+Từ 29/11/2026 hộp thoại có thêm phần **Giao hàng** (họ tên người nhận, số điện thoại, địa chỉ, ghi chú) và **Thanh toán**: *Chuyển khoản (VietQR)* hoặc *Thanh toán khi nhận hàng*. Thông tin giao hàng được điền sẵn từ đơn gần nhất của tài khoản; chuyển khoản bị tắt nếu cửa hàng chưa bật tài khoản nhận tiền. Đơn thanh toán khi nhận hàng không có QR, không ở trạng thái "Chờ thanh toán"; nhân viên giao rồi đổi sang Đã giao. Thông tin giao hàng chỉ hiện cho chủ đơn và nhân viên, không hiện với người xem đơn bằng mã truy cập. Trang Đơn hàng của nhân viên hiện người nhận, số điện thoại (bấm để gọi), địa chỉ, ghi chú, phương thức thanh toán và kênh đặt (website/Telegram). Schema v15 thêm các cột này; đơn cửa hàng trước v15 được gán chuyển khoản và kênh theo khách (chat Telegram hay web).
+
 ## Phạm vi và thời hạn
 
 - Mã có 256 bit ngẫu nhiên, dạng URL-safe dài 43 ký tự; DB chỉ lưu SHA-256. Không đặt mã trong URL, localStorage hay log ứng dụng.

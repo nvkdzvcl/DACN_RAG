@@ -3,7 +3,7 @@ import secrets
 import time
 from collections import deque
 from threading import BoundedSemaphore, Lock
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -59,6 +59,40 @@ class WidgetAction(BaseModel):
 class BuyProduct(BaseModel):
     model_config = ConfigDict(extra='forbid')
     quantity: int = Field(ge=1, le=1_000_000)
+    recipient_name: str = Field(min_length=2, max_length=80)
+    phone: str = Field(min_length=9, max_length=20)
+    address: str = Field(min_length=10, max_length=300)
+    note: str | None = Field(default=None, max_length=300)
+    payment_method: Literal['bank', 'cod']
+
+    @field_validator('recipient_name')
+    @classmethod
+    def valid_name(cls, value):
+        value = shop.clean_text(value, 2, 80)
+        if value is None:
+            raise ValueError('Nhập họ tên người nhận.')
+        return value
+
+    @field_validator('phone')
+    @classmethod
+    def valid_phone(cls, value):
+        phone = shop.normalize_phone(value)
+        if phone is None:
+            raise ValueError('Số điện thoại di động Việt Nam gồm 10 số, ví dụ 0912345678.')
+        return phone
+
+    @field_validator('address')
+    @classmethod
+    def valid_address(cls, value):
+        address = shop.clean_address(value)
+        if address is None:
+            raise ValueError('Nhập địa chỉ nhận hàng đầy đủ.')
+        return address
+
+    @field_validator('note')
+    @classmethod
+    def valid_note(cls, value):
+        return ' '.join(value.split()) or None if value else None
 
 
 class RedeemOrderAccess(BaseModel):
@@ -213,16 +247,18 @@ def own_customer_id(db, session):
     return conversation.customer_id
 
 
-def awaiting_payment(order):
-    return order.status == 'processing' and bool(order.pay_amount)
+awaiting_payment = shop.awaiting_payment
 
 
-def order_view(order, db=None):
+def order_view(order, db=None, owned=False):
     view = {'order_id': order.id, 'status': order.status, 'tracking_code': order.tracking_code}
     if order.product_id and db is not None:
         product = db.get(Product, order.product_id)
         view |= {'product_name': product.name if product else None, 'quantity': order.quantity,
-                 'amount': order.amount, 'awaiting_payment': awaiting_payment(order)}
+                 'amount': order.amount, 'awaiting_payment': awaiting_payment(order), 'payment_method': order.payment_method}
+        if owned:  # delivery details only for the customer the order belongs to, not for an access-code holder
+            view |= {'recipient_name': order.recipient_name, 'phone': order.phone, 'address': order.address,
+                     'note': order.delivery_note}
     return view
 
 
@@ -244,7 +280,7 @@ def own_orders(request: Request, response: Response,
     response.headers['Cache-Control'] = 'no-store'
     customer_id = own_customer_id(db, session)
     orders = db.query(Order).filter(Order.customer_id == customer_id).order_by(Order.id.desc()).limit(20).all() if customer_id else []
-    return {'orders': [order_view(order, db) for order in orders]}
+    return {'orders': [order_view(order, db, owned=True) for order in orders]}
 
 
 @router.get('/orders/{order_id}')
@@ -256,7 +292,7 @@ def get_authorized_order(order_id: str, request: Request, response: Response,
     owned = order is not None and order.customer_id == own_customer_id(db, session)
     if order is None or not (owned or active_order_access(db, session.conversation_id).filter(OrderAccess.order_id == order_id).first()):
         raise HTTPException(404, 'Không tìm thấy đơn hoặc quyền truy cập đã hết hạn.')
-    return order_view(order, db)
+    return order_view(order, db, owned=owned)
 
 
 def account_customer(db, session):
@@ -269,13 +305,29 @@ def account_customer(db, session):
     return customer_id
 
 
+@router.get('/checkout')
+def checkout_defaults(request: Request, session: WidgetSession = Depends(require_chat_session), db: Session = Depends(get_db)):
+    """Prefill for the order form: the last delivery details of this customer, and whether bank transfer is on."""
+    rate_limit(request, 'order-read', 30)
+    customer_id = account_customer(db, session)
+    last = db.query(Order).filter(Order.customer_id == customer_id, Order.address.isnot(None)).order_by(Order.created_at.desc()).first()
+    customer = db.get(Customer, customer_id)
+    return {'recipient_name': last.recipient_name if last else customer.display_name if customer else '',
+            'phone': last.phone if last else '', 'address': last.address if last else '',
+            'bank_ready': payment.ready(payment.settings(db))}
+
+
 @router.post('/products/{product_id}/buy', status_code=201)
 def buy_product(product_id: str, payload: BuyProduct, request: Request,
                 session: WidgetSession = Depends(require_chat_session), db: Session = Depends(get_db)):
     """Same order as the Telegram shop: stock is taken at once; the customer pays by VietQR, staff confirm."""
     rate_limit(request, 'buy', 10)
     customer_id = account_customer(db, session)
-    outcome, order = shop.create_order(db, customer_id, product_id, payload.quantity)
+    if payload.payment_method == 'bank' and not payment.ready(payment.settings(db)):
+        raise HTTPException(409, 'Cửa hàng chưa nhận chuyển khoản. Chọn thanh toán khi nhận hàng.')
+    outcome, order = shop.create_order(db, customer_id, product_id, payload.quantity, method=payload.payment_method,
+                                       recipient_name=payload.recipient_name, phone=payload.phone, address=payload.address,
+                                       note=payload.note, source='website')
     if outcome == 'over':
         db.rollback()
         left = db.query(Product.stock).filter_by(id=product_id).scalar() or 0
@@ -287,7 +339,7 @@ def buy_product(product_id: str, payload: BuyProduct, request: Request,
             raise HTTPException(409, 'Sản phẩm đã hết hàng.')
         raise HTTPException(404, 'Sản phẩm không còn bán hoặc chưa có giá.')
     db.commit()
-    return {'order': order_view(order, db), 'payment': payment.order_payment(payment.settings(db), order)}
+    return {'order': order_view(order, db, owned=True), 'payment': payment.order_payment(payment.settings(db), order)}
 
 
 @router.get('/orders/{order_id}/payment')
@@ -298,7 +350,7 @@ def order_payment(order_id: str, request: Request, session: WidgetSession = Depe
     order = db.get(Order, order_id) if len(order_id) <= 64 else None
     if order is None or order.customer_id != own_customer_id(db, session) or not awaiting_payment(order):
         raise HTTPException(404, 'Đơn không chờ thanh toán hoặc không thuộc tài khoản này.')
-    return {'order': order_view(order, db), 'payment': payment.order_payment(payment.settings(db), order)}
+    return {'order': order_view(order, db, owned=True), 'payment': payment.order_payment(payment.settings(db), order)}
 
 @router.post('/messages')
 def send_message(payload: WidgetMessage, request: Request, session: WidgetSession = Depends(require_chat_session), db: Session = Depends(get_db)):

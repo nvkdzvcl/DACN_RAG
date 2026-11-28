@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 from app.models.support import PRODUCT_CATEGORIES, Conversation, Order, Product
 from app.services import payment
+from app.services.shop import awaiting_payment
 from app.services.handoff_service import waiting_info
 from app.services.order_service import ORDER_STATUS_LABELS
 from app.services.products import CATEGORY_LABELS, category_counts, price_text, visible
@@ -70,6 +71,10 @@ def callback_content(data):
         return '/product ' + data[5:]
     if data.startswith('buy:') and PRODUCT_ID.fullmatch(data[4:]):
         return '/buy ' + data[4:]
+    if data in ('pay:bank', 'pay:cod'):
+        return '/pay ' + data[4:]
+    if data == 'shop:stop':
+        return '/stopbuy'
     if data.startswith('cmd:') and data[4:] in KNOWN | {'/human'}:
         return data[4:]
     if data.startswith('p:') and data[2:] in PRODUCT_CATEGORIES:
@@ -115,6 +120,9 @@ def product_reply(db, product_id):
     return '\n'.join(lines), keyboard(rows + [[('⬅️ Quay lại danh sách', f'p:{product.category}')]])
 
 
+CANCEL = ('❌ Hủy đặt hàng', 'shop:stop')
+
+
 def buy_reply(db, outcome, product_id):
     product = db.get(Product, product_id)
     if outcome != 'ok' or product is None:
@@ -122,18 +130,60 @@ def buy_reply(db, outcome, product_id):
     return (f'📥 TẠO ĐƠN HÀNG: {product.name}\n\n'
             f'💰 Đơn giá: {price_text(product.price)} / 1\n'
             f'🎁 (Tồn kho hiện tại: {product.stock} sản phẩm sẵn sàng)\n\n'
-            f'👉 Vui lòng nhập và gửi số lượng sản phẩm bạn muốn mua (1–{product.stock}) dưới đây:'), \
-        keyboard([[('⬅️ Quay lại', f'prod:{product.id}')]])
+            f'👉 Bước 1/4: nhập và gửi số lượng bạn muốn mua (1–{product.stock}) dưới đây:'), \
+        keyboard([[('⬅️ Quay lại', f'prod:{product.id}'), CANCEL]])
+
+
+def quantity_reply(db, outcome, product_id):
+    if outcome == 'zero':
+        return 'Số lượng phải từ 1 trở lên. Nhập lại số lượng bạn muốn mua.', keyboard([[CANCEL]])
+    if outcome == 'over':
+        product = db.get(Product, product_id)
+        left = product.stock if product else 0
+        return (f'Chỉ còn {left} sản phẩm. Nhập số lượng từ 1 đến {left}.' if left else 'Sản phẩm vừa hết hàng.'), \
+            keyboard([[('⬅️ Quay lại', f'prod:{product_id}'), CANCEL]])
+    if outcome != 'ok':
+        return 'Sản phẩm không còn bán. Chọn sản phẩm khác trong /products.', keyboard([[('⬅️ Danh mục', 'cmd:/products')]])
+    return ('📱 Bước 2/4: gửi số điện thoại nhận hàng (ví dụ 0912345678).\n'
+            'Số này chỉ dùng để giao hàng và chỉ nhân viên cửa hàng xem được.'), keyboard([[CANCEL]])
+
+
+def phone_reply(outcome):
+    if outcome != 'ok':
+        return 'Số điện thoại chưa đúng. Gửi số di động Việt Nam 10 số, ví dụ 0912345678.', keyboard([[CANCEL]])
+    return ('🏠 Bước 3/4: gửi địa chỉ nhận hàng trong một tin nhắn: số nhà, đường, phường/xã, quận/huyện, tỉnh/thành.\n'
+            'Nếu người nhận khác tên Telegram của bạn, ghi họ tên ở đầu, ví dụ: "Nguyễn Văn A - 12 Lê Lợi, Bến Nghé, Quận 1, TP.HCM".'), \
+        keyboard([[CANCEL]])
+
+
+def address_reply(db, peer, outcome):
+    """Order summary and the payment choice; bank transfer is offered only when the shop account is set."""
+    if outcome != 'ok':
+        return 'Địa chỉ quá ngắn hoặc chưa rõ. Gửi lại địa chỉ đầy đủ (10–300 ký tự).', keyboard([[CANCEL]])
+    product = db.get(Product, peer.pending_product_id) if peer.pending_product_id else None
+    if product is None or not peer.pending_quantity:
+        return 'Phiên đặt hàng đã hết hạn. Chọn lại sản phẩm trong /products.', keyboard([[('🛒 Sản phẩm', 'cmd:/products')]])
+    lines = ['🧾 Bước 4/4: kiểm tra đơn và chọn cách thanh toán', '',
+             f'📦 {product.name} × {peer.pending_quantity}', f'💰 Thành tiền: {price_text(product.price * peer.pending_quantity)}',
+             f'📱 {peer.pending_phone}', f'🏠 {peer.pending_address}']
+    methods = [('💵 Thanh toán khi nhận hàng', 'pay:cod')]
+    if payment.ready(payment.settings(db)):
+        methods.insert(0, ('🏦 Chuyển khoản (VietQR)', 'pay:bank'))
+    return '\n'.join(lines), keyboard([[method] for method in methods] + [[CANCEL]])
 
 
 def order_reply(db, peer, outcome, ref):
-    """(text, buttons, image) after the customer sent a quantity."""
-    if outcome == 'zero':
-        return 'Số lượng phải từ 1 trở lên. Nhập lại số lượng bạn muốn mua.', None, None
+    """(text, buttons, image) after the customer chose how to pay."""
+    if outcome == 'expired':
+        return ('Phiên đặt hàng đã hết hạn hoặc đã xong. Chọn lại sản phẩm trong /products.',
+                keyboard([[('🛒 Sản phẩm', 'cmd:/products')]]), None)
+    if outcome == 'nobank':
+        return ('Cửa hàng hiện chưa nhận chuyển khoản. Bạn có thể chọn thanh toán khi nhận hàng.',
+                keyboard([[('💵 Thanh toán khi nhận hàng', 'pay:cod')], [CANCEL]]), None)
     if outcome == 'over':
         product = db.get(Product, ref)
         left = product.stock if product else 0
-        return (f'Chỉ còn {left} sản phẩm. Nhập số lượng từ 1 đến {left}.' if left else 'Sản phẩm vừa hết hàng.'), \
+        return (f'Sản phẩm vừa được mua bớt, chỉ còn {left}. Bấm Mua ngay để đặt lại.' if left else 'Sản phẩm vừa hết hàng.'), \
             keyboard([[('⬅️ Quay lại', f'prod:{ref}')]]), None
     if outcome != 'ok':
         return 'Sản phẩm không còn bán. Chọn sản phẩm khác trong /products.', keyboard([[('⬅️ Danh mục', 'cmd:/products')]]), None
@@ -143,11 +193,15 @@ def order_reply(db, peer, outcome, ref):
     product = db.get(Product, order.product_id)
     config = payment.settings(db)
     lines = [f'✅ ĐÃ TẠO ĐƠN HÀNG {order.id}', '', f'📦 Sản phẩm: {product.name if product else ""}',
-             f'🔢 Số lượng: {order.quantity}', f'💰 Thành tiền: {price_text(order.amount)}']
-    if order.pay_amount != order.amount:
-        lines.append(f'🧪 Bản demo: chỉ chuyển {price_text(order.pay_amount)} (giá ÷ {config["divisor"]})')
+             f'🔢 Số lượng: {order.quantity}', f'💰 Thành tiền: {price_text(order.amount)}',
+             f'🚚 Giao đến: {order.address} · {order.phone}']
     image = None
-    if payment.ready(config):
+    if order.payment_method == 'cod':
+        lines += ['', f'💵 Thanh toán khi nhận hàng: chuẩn bị {price_text(order.amount)} khi nhận.',
+                  'Nhân viên sẽ gọi xác nhận trước khi giao; gửi /orders để xem trạng thái.']
+    elif payment.ready(config):
+        if order.pay_amount != order.amount:
+            lines.append(f'🧪 Bản demo: chỉ chuyển {price_text(order.pay_amount)} (giá ÷ {config["divisor"]})')
         image = payment.qr_url(config, order.pay_amount, order.id)
         lines += ['', f'🏦 {payment.BANKS[config["bank_bin"]]} · {config["account_no"]} · {config["account_name"]}',
                   f'💵 Số tiền chuyển: {price_text(order.pay_amount)}', f'📝 Nội dung: {order.id}', '',
@@ -158,7 +212,9 @@ def order_reply(db, peer, outcome, ref):
 
 
 def order_line(order, names):
-    status = 'Chờ thanh toán' if order.status == 'processing' and order.pay_amount else ORDER_STATUS_LABELS.get(order.status, order.status)
+    status = 'Chờ thanh toán' if awaiting_payment(order) else ORDER_STATUS_LABELS.get(order.status, order.status)
+    if order.payment_method == 'cod' and order.status not in ('delivered', 'cancelled'):
+        status += ' · trả khi nhận hàng'
     item = f' · {names[order.product_id]} × {order.quantity} · {price_text(order.amount)}' if order.product_id in names else ''
     return f'• {order.id}{item} · {status}' + (f' · Vận đơn {order.tracking_code}' if order.tracking_code else '')
 
@@ -197,6 +253,14 @@ def command_reply(db, peer, content):
         return product_reply(db, arg)
     if command == '/buy':
         return buy_reply(db, arg, words[2] if len(words) > 2 else '')
+    if command == '/qty':
+        return quantity_reply(db, arg, words[2] if len(words) > 2 else '')
+    if command == '/phone':
+        return phone_reply(arg)
+    if command == '/addr':
+        return address_reply(db, peer, arg)
+    if command == '/stopbuy':
+        return 'Đã hủy đặt hàng. Bạn có thể xem tiếp sản phẩm khác.', keyboard([[('🛒 Sản phẩm', 'cmd:/products')]])
     if command == '/order':
         return order_reply(db, peer, arg, words[2] if len(words) > 2 else '')
     if command == '/policies':

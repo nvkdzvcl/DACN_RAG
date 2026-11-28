@@ -138,6 +138,13 @@ class Order(Base):
     amount: Mapped[int | None] = mapped_column(BigInteger, nullable=True)  # VND, unit_price × quantity
     pay_amount: Mapped[int | None] = mapped_column(BigInteger, nullable=True)  # VND to transfer (amount / demo divisor)
     created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=now_utc)
+    # Shop orders (v15): delivery details and payment method; staff-created orders leave them empty.
+    recipient_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    address: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    delivery_note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    payment_method: Mapped[str | None] = mapped_column(String(8), nullable=True)  # 'bank' (VietQR) or 'cod'
+    source: Mapped[str | None] = mapped_column(String(16), nullable=True)  # 'telegram' or 'website'
 
 class OrderAccess(Base):
     __tablename__ = "order_access"
@@ -207,6 +214,11 @@ class TelegramPeer(Base):
     # "Mua ngay" pressed: the next number the customer sends is the quantity (expires after 15 minutes).
     pending_product_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     pending_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Checkout steps after the quantity (v15): quantity → phone → address → payment method.
+    pending_step: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    pending_quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pending_phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    pending_address: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
 class AppSetting(Base):
     """Small admin-edited settings stored as JSON, e.g. key 'payment' for the VietQR bank account."""
