@@ -194,7 +194,7 @@ def products(q: str = Query('', max_length=160), category: str | None = Query(No
             raise HTTPException(422, 'Nhóm sản phẩm không hợp lệ.')
         query = query.filter(Product.category == category)
     return {'total': query.count(), 'categories': list(PRODUCT_CATEGORIES),
-            'items': [product_data(p) for p in query.order_by(Product.category, Product.name).offset(offset).limit(limit)]}
+            'items': [product_data(p) for p in query.order_by(Product.active.desc(), Product.category, Product.name).offset(offset).limit(limit)]}
 
 
 @router.post('/products', status_code=201, dependencies=[Depends(require_admin)])

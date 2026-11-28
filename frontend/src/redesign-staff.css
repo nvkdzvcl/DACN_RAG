@@ -319,3 +319,12 @@
   .shell .management .ordersTable td:nth-child(5) { white-space: nowrap; }
 }
 .shell .orderPlaced { margin: -6px 0 12px; font-size: 12.5px; color: var(--rd-muted); }
+/* Order IDs stay on one line; with the detail panel beside the table (laptop widths), product and
+   payment move out of the table (both are at the top of the panel) so the date column is not cut off. */
+.shell .ordersTable .recordLink { white-space: nowrap; overflow-wrap: normal; }
+@media (min-width: 1201px) {
+  .shell .recordsLayout.withDetail .ordersTable :is(th, td):is(:nth-child(3), :nth-child(5)) { display: none; }
+}
+/* Phone number in the order panel: a finger-sized tap target on touch screens. */
+.shell .orderDelivery a { display: inline-flex; align-items: center; min-height: 24px; }
+@media (pointer: coarse), (max-width: 760px) { .shell .orderDelivery a { min-height: 40px; padding-right: 12px; } }

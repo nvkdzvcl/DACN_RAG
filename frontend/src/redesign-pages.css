@@ -355,3 +355,9 @@
 .portalOrderResult .paymentPanel .paymentQr { justify-items: center; }
 .statusPill.order-awaiting { background: #fde8f0; color: #a3214f; }
 [data-theme=dark] .statusPill.order-awaiting { background: #46202f; color: #ffb0cb; }
+/* Buy/checkout buttons: the dark-theme accent (#3fb3a5) is too light behind white text (2.6:1);
+   use the same deep teal as the other primary buttons in both themes (6.6:1). */
+:root .customerPortal.customerPortal .productActions .productBuy,
+:is(.checkoutSubmit, .paymentOrders, .orderPay button) { background: #0e6b61; border-color: #0e6b61; color: #fff; }
+:root .customerPortal.customerPortal .productActions .productBuy:hover,
+:is(.checkoutSubmit, .paymentOrders, .orderPay button):hover:not(:disabled) { background: #0a524a; filter: none; }

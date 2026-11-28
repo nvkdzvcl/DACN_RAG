@@ -216,10 +216,10 @@ function PaymentSettings({ user, request, onExpired }) {
     finally { setBusy(false); }
   }
   return <article className="workspaceCard paymentCard"><h2>Thanh toán chuyển khoản (VietQR)</h2>
-    <p className="syncNote">Khi khách mua qua bot Telegram, bot gửi mã QR có sẵn số tiền và nội dung là mã đơn. Nhân viên xác nhận bằng cách đổi đơn sang "Đã thanh toán"; hệ thống chưa tự đối soát ngân hàng.</p>
+    <p className="syncNote">Khi khách chọn chuyển khoản (trên website hoặc bot Telegram), hệ thống hiện mã QR có sẵn số tiền và nội dung là mã đơn. Nhân viên xác nhận bằng cách đổi đơn sang "Đã thanh toán". Khi tắt, khách vẫn đặt được với hình thức thanh toán khi nhận hàng.</p>
     <LoadState state={state} />
-    {data && (admin ? <form className="recordForm" key={`${saves}-${JSON.stringify(data)}`} onSubmit={save}><fieldset disabled={busy}>
-      <label className="checkRow"><input type="checkbox" name="enabled" defaultChecked={data.enabled} /> Bật thanh toán VietQR trong bot</label>
+    <div className="paymentBody">{data && (admin ? <form className="recordForm paymentForm" key={`${saves}-${JSON.stringify(data)}`} onSubmit={save}><fieldset disabled={busy}>
+      <label className="checkRow"><input type="checkbox" name="enabled" defaultChecked={data.enabled} /> Cho phép khách chọn chuyển khoản VietQR (website và Telegram)</label>
       <label>Ngân hàng<select name="bank_bin" defaultValue={data.bank_bin}><option value="">Chọn ngân hàng</option>{Object.entries(data.banks).map(([bin, name]) => <option key={bin} value={bin}>{name}</option>)}</select></label>
       <label>Số tài khoản<input name="account_no" maxLength={19} pattern="[A-Za-z0-9]*" defaultValue={data.account_no} autoComplete="off" /></label>
       <label>Tên chủ tài khoản<input name="account_name" maxLength={50} defaultValue={data.account_name} placeholder="VD: NGUYEN VAN A" autoComplete="off" /><small>Tự viết hoa, bỏ dấu như trên ứng dụng ngân hàng.</small></label>
@@ -228,7 +228,7 @@ function PaymentSettings({ user, request, onExpired }) {
       <button className="primary wide" type="submit">{busy ? 'Đang lưu...' : 'Lưu thông tin thanh toán'}</button>
     </fieldset></form>
       : <div className="summaryLine"><span>Trạng thái</span><strong>{data.ready ? `${data.banks[data.bank_bin]} · ${data.account_no}` : 'Chưa cấu hình'}</strong></div>)}
-    {data?.sample_qr_url && <figure className="qrSample"><img src={data.sample_qr_url} alt="Mã QR mẫu cho đơn 100.000₫" width={180} height={180} /><figcaption>Mẫu: đơn 100.000₫ → chuyển {Math.max(1, Math.floor(100000 / data.divisor)).toLocaleString('vi-VN')}₫</figcaption></figure>}
+    {data?.sample_qr_url && <figure className="qrSample"><img src={data.sample_qr_url} alt="Mã QR mẫu cho đơn 100.000₫" width={180} height={180} /><figcaption>Mẫu: đơn 100.000₫ → chuyển {Math.max(1, Math.floor(100000 / data.divisor)).toLocaleString('vi-VN')}₫</figcaption></figure>}</div>
   </article>;
 }
 
@@ -248,7 +248,7 @@ function BackupSettings({ request, onExpired }) {
     <p className="syncNote">Sao lưu cơ sở dữ liệu và tài liệu tri thức khi hệ thống đang chạy; vector được lập chỉ mục lại khi khôi phục. Bản sao nằm cùng ổ dữ liệu của máy chủ, nên hãy tải định kỳ một bản về máy. File chứa hội thoại và mật khẩu đã băm: giữ kín.</p>
     <LoadState state={state} />
     {data && <>
-      <div className="summaryLine"><span>Tự động</span><strong>{data.enabled ? `Mỗi ${data.interval_hours.toLocaleString('vi-VN')} giờ · giữ ${data.keep} bản` : 'Chưa bật (đặt BACKUP_INTERVAL_HOURS)'}</strong></div>
+      <div className="summaryLine"><span>Tự động</span><strong>{data.enabled ? `Mỗi ${data.interval_hours.toLocaleString('vi-VN')} giờ · giữ ${data.keep} bản` : 'Chưa bật trên máy chủ này'}</strong></div>
       {data.last_error && <p role="alert" className="workspaceError">Lần sao lưu gần nhất lỗi: {data.last_error}</p>}
       {data.items.length ? <ul className="backupList">{data.items.map(item => <li key={item.name}>
         <span><b>{formatDateTime(item.created_at)}</b><small>{fileSize(item.size)} · {item.documents} tài liệu</small></span>

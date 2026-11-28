@@ -12,3 +12,11 @@
 .backupList small { color: var(--rd-muted, #6b7280); }
 .backupList a { flex: none; font-weight: 600; color: var(--rd-accent, #0f766e); text-decoration: none; }
 .backupList a:hover { text-decoration: underline; }
+/* Payment card: a compact two-column form with the sample QR beside it, instead of 1 200px-wide inputs. */
+.paymentBody { display: grid; grid-template-columns: minmax(0, 640px) auto; gap: 28px; align-items: start; }
+.paymentForm fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
+.paymentForm fieldset > :is(.checkRow, .workspaceError, .workspaceNotice, button) { grid-column: 1 / -1; }
+.paymentBody .qrSample { margin-top: 18px; }
+@media (max-width: 900px) { .paymentBody { grid-template-columns: minmax(0, 1fr); } .paymentForm fieldset { grid-template-columns: minmax(0, 1fr); } }
+.backupCard { margin-bottom: 16px; }
+.paymentForm :is(input, select) { box-sizing: border-box; height: 40px; }
