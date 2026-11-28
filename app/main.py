@@ -20,6 +20,8 @@ from app.api.widget import router as widget_router
 from app.api.customer_auth import router as customer_auth_router
 from app.api.workspace import router as workspace_router
 from app.api.readiness import router as readiness_router
+from app.api.backups import router as backups_router
+from app.services import auto_backup
 from app.core.auth import require_admin, require_staff
 from app.db.migrations import migrate
 from app.rag.ollama import ProviderError
@@ -33,9 +35,13 @@ async def lifespan(app):
     with engine.begin() as connection:
         connection.execute(text("UPDATE knowledge_documents SET status = 'failed', index_version = NULL, error_message = 'Xử lý bị gián đoạn. Hãy lập chỉ mục lại.' WHERE status = 'processing'"))
     telegram = start_telegram()
+    backups = auto_backup.start()
     try:
         yield
     finally:
+        if backups:
+            backups[0].set()
+            await asyncio.to_thread(backups[1].join, 30)
         if telegram:
             telegram[0].set()
             await asyncio.to_thread(telegram[1].join)
@@ -48,7 +54,7 @@ app.include_router(customer_auth_router)
 app.include_router(workspace_router)
 for staff_router in (router, document_router, chunks_router, search_router, answer_router, orders_router, process_router, inbox_router, readiness_router):
     app.include_router(staff_router, dependencies=[Depends(require_staff)])
-for admin_router in (seed_router,):
+for admin_router in (seed_router, backups_router):
     app.include_router(admin_router, dependencies=[Depends(require_admin)])
 
 

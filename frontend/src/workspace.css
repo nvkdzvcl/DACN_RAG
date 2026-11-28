@@ -3,3 +3,12 @@
 .detailCard:focus{outline:2px solid #147a67;outline-offset:2px}
 .recordForm .accessConfirmation{display:flex;align-items:flex-start;gap:8px}.recordForm .accessConfirmation input{width:16px;min-height:16px;flex:none;margin:3px 0 0;padding:0}
 @media(max-width:700px){.management table{min-width:560px}.recordsLayout.withDetail .detailCard{grid-row:1}}
+
+/* Sao lưu dữ liệu (Cài đặt) */
+.backupCard { margin-top: 16px; }
+.backupList { display: grid; gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
+.backupList li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--rd-line, #e5e7eb); border-radius: 10px; }
+.backupList span { display: grid; gap: 2px; min-width: 0; }
+.backupList small { color: var(--rd-muted, #6b7280); }
+.backupList a { flex: none; font-weight: 600; color: var(--rd-accent, #0f766e); text-decoration: none; }
+.backupList a:hover { text-decoration: underline; }
