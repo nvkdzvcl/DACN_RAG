@@ -43,6 +43,8 @@ Admin quản lý tài khoản/tài liệu và tạo/sửa khách/đơn nội b�
 | Kết nối Telegram  | POST   | `/api/v1/widget/account/telegram-link` | Link `t.me/<bot>?start=link_<mã>` dùng một lần, 10 phút; 503 khi Telegram chưa kết nối | Tài khoản khách đã xác minh email + CSRF | UC13        |
 | Kết nối Telegram  | DELETE | `/api/v1/widget/account/telegram`  | Gỡ kết nối chat Telegram khỏi tài khoản | Tài khoản khách đã xác minh email + CSRF | UC13        |
 | Tra cứu đơn hàng  | GET    | `/api/v1/widget/orders/{order_id}` | Xem đơn của chính khách hoặc đơn đã được cấp quyền | Phiên khách Website: đơn của khách, hoặc đã cấp quyền đúng đơn | UC13        |
+| Mua sản phẩm      | POST   | `/api/v1/widget/products/{product_id}/buy` | Tạo đơn `processing` với số lượng (1–1.000.000), trừ tồn kho bằng UPDATE có điều kiện; trả đơn và thông tin chuyển khoản VietQR. 409 khi vượt tồn kho/hết hàng, 404 khi sản phẩm ẩn hoặc chưa có giá | Tài khoản khách đã xác minh email (403 với phiên khách vãng lai); 10 lần/phút/IP | UC13        |
+| Thanh toán đơn    | GET    | `/api/v1/widget/orders/{order_id}/payment` | Lấy lại mã VietQR cho đơn của chính khách đang chờ thanh toán | Phiên khách, đơn thuộc khách của hội thoại | UC13        |
 
 ## 4. Nhóm quản lý tài khoản khách
 

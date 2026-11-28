@@ -14,11 +14,12 @@ from sqlalchemy.orm import Session
 from app.core.auth import check_csrf, token_hash
 from app.core.proxy import client_address
 from app.db.session import get_db
-from app.models.support import Conversation, Customer, CustomerAccount, CustomerSession, Message, Order, OrderAccess, WidgetSession
+from app.models.support import Conversation, Customer, CustomerAccount, CustomerSession, Message, Order, OrderAccess, Product, WidgetSession
 from app.services.handoff_service import cancel_waiting, classify_message, waiting_info
 from app.services.message_service import process_message, simple_reply
 from app.services.ticket_service import complete_tickets
 from app.services.order_service import active_order_access
+from app.services import payment, shop
 from app.services.products import CATEGORY_LABELS, category_counts, product_data, visible
 
 COOKIE = 'rag_widget_session'
@@ -53,6 +54,11 @@ class StartSession(BaseModel):
 class WidgetAction(BaseModel):
     model_config = ConfigDict(extra='forbid')
     client_message_id: UUID
+
+
+class BuyProduct(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    quantity: int = Field(ge=1, le=1_000_000)
 
 
 class RedeemOrderAccess(BaseModel):
@@ -207,8 +213,17 @@ def own_customer_id(db, session):
     return conversation.customer_id
 
 
-def order_view(order):
-    return {'order_id': order.id, 'status': order.status, 'tracking_code': order.tracking_code}
+def awaiting_payment(order):
+    return order.status == 'processing' and bool(order.pay_amount)
+
+
+def order_view(order, db=None):
+    view = {'order_id': order.id, 'status': order.status, 'tracking_code': order.tracking_code}
+    if order.product_id and db is not None:
+        product = db.get(Product, order.product_id)
+        view |= {'product_name': product.name if product else None, 'quantity': order.quantity,
+                 'amount': order.amount, 'awaiting_payment': awaiting_payment(order)}
+    return view
 
 
 @router.get('/products')
@@ -229,7 +244,7 @@ def own_orders(request: Request, response: Response,
     response.headers['Cache-Control'] = 'no-store'
     customer_id = own_customer_id(db, session)
     orders = db.query(Order).filter(Order.customer_id == customer_id).order_by(Order.id.desc()).limit(20).all() if customer_id else []
-    return {'orders': [order_view(order) for order in orders]}
+    return {'orders': [order_view(order, db) for order in orders]}
 
 
 @router.get('/orders/{order_id}')
@@ -241,7 +256,49 @@ def get_authorized_order(order_id: str, request: Request, response: Response,
     owned = order is not None and order.customer_id == own_customer_id(db, session)
     if order is None or not (owned or active_order_access(db, session.conversation_id).filter(OrderAccess.order_id == order_id).first()):
         raise HTTPException(404, 'Không tìm thấy đơn hoặc quyền truy cập đã hết hạn.')
-    return order_view(order)
+    return order_view(order, db)
+
+
+def account_customer(db, session):
+    """Buying needs a verified customer account, so the order stays visible after this chat ends."""
+    if not isinstance(session, CustomerSession):
+        raise HTTPException(403, 'Vui lòng đăng nhập tài khoản khách hàng để đặt mua.')
+    customer_id = own_customer_id(db, session)
+    if customer_id is None:
+        raise HTTPException(409, 'Hội thoại đã đóng. Vui lòng tải lại trang.')
+    return customer_id
+
+
+@router.post('/products/{product_id}/buy', status_code=201)
+def buy_product(product_id: str, payload: BuyProduct, request: Request,
+                session: WidgetSession = Depends(require_chat_session), db: Session = Depends(get_db)):
+    """Same order as the Telegram shop: stock is taken at once; the customer pays by VietQR, staff confirm."""
+    rate_limit(request, 'buy', 10)
+    customer_id = account_customer(db, session)
+    outcome, order = shop.create_order(db, customer_id, product_id, payload.quantity)
+    if outcome == 'over':
+        db.rollback()
+        left = db.query(Product.stock).filter_by(id=product_id).scalar() or 0
+        raise HTTPException(409, f'Chỉ còn {left} sản phẩm. Chọn số lượng từ 1 đến {left}.' if left else 'Sản phẩm vừa hết hàng.')
+    if outcome != 'ok':
+        db.rollback()
+        product = db.get(Product, product_id) if len(product_id) <= 64 else None
+        if product is not None and product.active and product.price is not None:
+            raise HTTPException(409, 'Sản phẩm đã hết hàng.')
+        raise HTTPException(404, 'Sản phẩm không còn bán hoặc chưa có giá.')
+    db.commit()
+    return {'order': order_view(order, db), 'payment': payment.order_payment(payment.settings(db), order)}
+
+
+@router.get('/orders/{order_id}/payment')
+def order_payment(order_id: str, request: Request, session: WidgetSession = Depends(require_chat_session),
+                  db: Session = Depends(get_db)):
+    """Transfer details again for an own order that still waits for payment."""
+    rate_limit(request, 'order-read', 30)
+    order = db.get(Order, order_id) if len(order_id) <= 64 else None
+    if order is None or order.customer_id != own_customer_id(db, session) or not awaiting_payment(order):
+        raise HTTPException(404, 'Đơn không chờ thanh toán hoặc không thuộc tài khoản này.')
+    return {'order': order_view(order, db), 'payment': payment.order_payment(payment.settings(db), order)}
 
 @router.post('/messages')
 def send_message(payload: WidgetMessage, request: Request, session: WidgetSession = Depends(require_chat_session), db: Session = Depends(get_db)):
