@@ -80,7 +80,14 @@ Vì sao làm như vậy:
    LLM_KEEP_ALIVE=5m
    RAG_MIN_SCORE=0.35
    TELEGRAM_ENABLED=false
+   DEMO_SEED=true
+   DEMO_ADMIN_PASSWORD=<mật khẩu admin riêng, 12+ ký tự, không công bố>
+   DEMO_AGENT_PASSWORD=<mật khẩu nhân viên demo, ghi vào báo cáo cho giảng viên>
+   DEMO_CUSTOMER_EMAIL=khachhang@example.com
+   DEMO_CUSTOMER_PASSWORD=<mật khẩu khách demo, có chữ hoa, thường, số, ký tự đặc biệt>
    ```
+
+   `DEMO_SEED=true` (từ 29/11/2026) tự tạo ba tài khoản trên, 24 sản phẩm, 3 đơn mẫu và lập chỉ mục 12 tài liệu chính sách ngay khi service `ollama` sẵn sàng, nên bước 6 chỉ còn kiểm tra. Mật khẩu admin không công bố vì admin xóa được tài liệu và đổi cài đặt; giảng viên dùng tài khoản nhân viên và khách.
 
    `DATABASE_URL`, `QDRANT_PATH`, `KNOWLEDGE_PATH` đã có sẵn trong `Dockerfile` (trỏ vào `/data`), không cần đặt. Sao lưu tự động cũng bật sẵn: `BACKUP_DIR=/data/backups`, `BACKUP_INTERVAL_HOURS=24`, `BACKUP_KEEP=7` (đặt `BACKUP_INTERVAL_HOURS=0` để tắt).
 5. Deploy.
@@ -106,6 +113,8 @@ Vì sao làm như vậy:
 Railway → service `api` → **Variables** → đặt `CUSTOMER_PUBLIC_URL=https://<domain vercel>` (không có dấu `/` ở cuối) → deploy lại. Biến này dùng cho link trong email xác minh và đặt lại mật khẩu.
 
 ## Bước 6. Khởi tạo dữ liệu
+
+**Đã đặt `DEMO_SEED=true` ở bước 3:** không cần làm gì thêm. Trong **Deploy Logs** của `api` lần lượt có `Demo seed: accounts ready, 24 new products, 3 new orders` và `Demo seed: 12 policy documents indexed` (sau khi `ollama` tải xong model). Chuyển tới mục **Kiểm tra** cuối bước này. Các bước thủ công dưới đây dành cho bản không dùng dữ liệu demo.
 
 1. Cài Railway CLI rồi đăng nhập:
 
