@@ -12,6 +12,7 @@ from app.models.support import Conversation, Message
 from app.services.handoff_service import classify_message, queue_handoff, refresh_handoff_summary
 from app.services.order_service import ORDER_PATTERN, ORDER_STATUS_LABELS, lookup_order
 from app.services.tool_service import select_order_tool
+from app.services.product_tool import candidates as product_candidates, product_answer, select_product_tool
 from app.rag.answer_service import answer_question, sources_current
 from app.rag.ollama import ProviderError
 from app.rag.vector_store import document_lock
@@ -65,6 +66,7 @@ def process_message(db: Session, conversation: Conversation, content: str, exter
         answer = error = None
         should_generate = False
         order_id = selection = None
+        products = []
         order_context = {}
         history = []
         if conversation.status in {"open", "resolved"}:
@@ -94,12 +96,22 @@ def process_message(db: Session, conversation: Conversation, content: str, exter
                     message.tool_trace = {'status': 'pending', 'order_id': order_id, **order_context}
                 else:
                     answer = simple_reply(content)
-                    should_generate = answer is None
+                    if answer is None:
+                        products = product_candidates(db, content)
+                        if products:
+                            message.tool_trace = {'status': 'pending', 'products': [p['name'] for p in products]}
+                    should_generate = answer is None and not products
         # Persist inbound first. Ollama must never hold the conversation write lock.
         db.commit()
         if order_id:
             try:
                 selection = select_order_tool(content, order_id)
+                should_generate = selection is None
+            except ProviderError as exc:
+                error = str(exc)
+        elif products:
+            try:
+                selection = select_product_tool(content, products)
                 should_generate = selection is None
             except ProviderError as exc:
                 error = str(exc)
@@ -135,6 +147,14 @@ def process_message(db: Session, conversation: Conversation, content: str, exter
                                 answer += f" Mã vận đơn: {order_result['tracking_code']}."
                     if selection['name'] == 'handoff' or not order_result['found']:
                         queue_handoff(db, conversation)
+                db.get(Message, message_id).tool_trace = trace
+            elif products:
+                trace = {'products': [p['name'] for p in products], 'tool': selection['name'] if selection else None,
+                         'status': 'skipped' if not current else 'provider_error' if error else 'rag' if selection is None else 'executed'}
+                if current and selection:
+                    # Prices and stock come from the catalogue now, not from the model or the earlier read.
+                    answer, shown = product_answer(db, selection['arguments']['product_ids'])
+                    trace['outcome'] = 'shown' if shown else 'unavailable'
                 db.get(Message, message_id).tool_trace = trace
             valid_sources = not rag or not rag.get("grounded") or sources_current(db, rag.get("reviewed_sources", rag["citations"]))
             if answer and current and valid_sources:

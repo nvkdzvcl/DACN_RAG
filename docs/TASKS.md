@@ -319,7 +319,7 @@ Báo cáo Word ngày 22/09 đồng bộ 81 đoạn với Markdown, đủ bảy c
 - [x] Dữ liệu demo đơn hàng và endpoint seed lặp lại an toàn; chưa có reset.
 - [x] Orchestration endpoint xử lý tin nhắn: RAG, Order Tool và handoff.
 - [x] API Unified Inbox: danh sách, lọc và chi tiết hội thoại/ticket.
-- [ ] Hoàn thiện LLM tool calling và đánh giá handoff; đã có order lookup kiểm tra quyền và handoff theo quy tắc.
+- [x] Hoàn thiện LLM tool calling và đánh giá handoff: order lookup kiểm tra quyền, handoff theo quy tắc, công cụ sản phẩm 28/11/2026 (19/20 ca, evals/products).
 - [x] Widget cùng origin và Inbox polling, SLA phản hồi đầu, giải quyết/đóng và tiếp nhận lại; nghiệm thu toàn bộ M4 còn riêng.
 
 ## Unified Inbox - 12/09/2026

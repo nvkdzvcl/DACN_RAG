@@ -30,6 +30,16 @@ Sau chọn tool, backend khóa lại hội thoại. Chỉ tra đơn/chuyển nh�
 
 handoff tạo hoặc tái sử dụng ticket bằng cùng quy tắc hiện có. Model chọn handoff vì khách yêu cầu hủy chỉ có nghĩa chuyển nhân viên; đơn không bị hủy. Tin/handoff/đóng trong lúc model chờ vẫn ghi được, tool muộn bị skipped. Tên widget tự nhập không xác minh chủ đơn; tra thành công cần chủ đơn nội bộ hoặc quyền đúng đơn do admin cấp cho phiên sau xác minh thủ công.
 
+## Công cụ sản phẩm - 28/11/2026
+
+Khi tin khách không có mã đơn và không phải câu chào/kết thúc, backend so tên sản phẩm đang bán (bỏ dấu, tách chữ/số như "iphone16") hoặc từ chỉ nhóm (điện thoại, laptop, tai nghe...) để lấy tối đa 8 ứng viên. Cần ít nhất một từ nhận diện; số, dung lượng, từ chung (pro, max, tai nghe, củ sạc...) chỉ cộng điểm, nên "đổi trả tại cửa hàng" hay "số điện thoại của shop" không gọi model. Không có ứng viên thì đi RAG như trước, không tốn thêm lời gọi.
+
+Có ứng viên: lưu tin và trace pending rồi commit, sau đó gọi bộ chọn ngoài khóa ghi. Schema chỉ cho `product_info` hoặc `rag`, `product_ids` là tập con các ID ứng viên; backend kiểm tra lại. `rag` khi khách hỏi chính sách (bảo hành, đổi trả, trả góp, giao hàng, thanh toán), kể cả có tên sản phẩm, hoặc hỏi cả giá lẫn chính sách. `product_info` với danh sách rỗng nghĩa là cả nhóm ứng viên.
+
+Sau khi khóa lại hội thoại, nếu tin vẫn là tin cuối và hội thoại còn open, backend đọc giá/tồn kho hiện tại và trả theo mẫu cố định; sản phẩm đã ẩn bị bỏ qua. Model không viết câu trả lời nên không thể bịa hoặc đổi giá. Trace lưu tên sản phẩm khớp, tool, trạng thái, outcome shown/unavailable; Inbox hiển thị "Tra cứu sản phẩm". Telegram dùng chung luồng.
+
+Đánh giá: 19/20 ca nháp với qwen3:4b, chi tiết tại [evals/products/README.md](../evals/products/README.md). Test: app/tests/test_product_tool.py.
+
 ## Nhật ký và lỗi
 
 Migration v5 cộng cột JSON nullable Message.tool_trace, không thay dữ liệu cũ; kiểm thử xác nhận chạy lại giữ trace đã có. API chi tiết Inbox trả trace cho staff. Từ 22/09/2026, nhân viên mở **Nhật ký công cụ** dưới tin khách để xem trạng thái, mã đơn, hành động và kết quả đã lưu. Snapshot widget không trả trace, quyền hoặc retrieval thô.
