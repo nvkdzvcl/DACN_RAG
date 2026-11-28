@@ -20,6 +20,8 @@ from app.api.widget import router as widget_router
 from app.api.customer_auth import router as customer_auth_router
 from app.api.workspace import router as workspace_router
 from app.api.readiness import router as readiness_router
+from app.api.live import router as live_router
+from app.core import events
 from app.core.auth import require_admin, require_staff
 from app.db.migrations import migrate
 from app.rag.ollama import ProviderError
@@ -32,10 +34,12 @@ async def lifespan(app):
     migrate(engine)
     with engine.begin() as connection:
         connection.execute(text("UPDATE knowledge_documents SET status = 'failed', index_version = NULL, error_message = 'Xử lý bị gián đoạn. Hãy lập chỉ mục lại.' WHERE status = 'processing'"))
+    events.bind(asyncio.get_running_loop())
     telegram = start_telegram()
     try:
         yield
     finally:
+        events.unbind()
         if telegram:
             telegram[0].set()
             await asyncio.to_thread(telegram[1].join)
@@ -43,6 +47,7 @@ async def lifespan(app):
 
 app = FastAPI(title="AI Customer Support Platform", version="0.1.0", lifespan=lifespan)
 app.include_router(auth_router)
+app.include_router(live_router)
 app.include_router(widget_router)
 app.include_router(customer_auth_router)
 app.include_router(workspace_router)

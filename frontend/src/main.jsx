@@ -8,6 +8,7 @@ import KnowledgeBase, { Citations } from './KnowledgeBase';
 import Widget from './Widget';
 import MessageInput from './MessageInput';
 import Workspace from './Workspace';
+import { INBOX_EVENTS, liveLoop } from './live';
 import './admin-theme.css';
 import AuthLayout, { AuthInput } from './AuthLayout';
 import { ThemeProvider, ThemeToggle, useTheme } from './Theme';
@@ -248,7 +249,6 @@ function App({ user, onExpired, onLogout, logoutBusy, sessionError }) {
   useEffect(() => {
     if (page !== 'inbox' || actionLoading) return;
     const controller = new AbortController();
-    let timer;
     setListLoading(true);
     setListError('');
     async function load(first = false) {
@@ -269,10 +269,10 @@ function App({ user, onExpired, onLogout, logoutBusy, sessionError }) {
           if (!controller.signal.aborted) { if (error.status === 401) onExpired(); setListError(error.message || 'Không kết nối được backend.'); }
         } finally { if (!controller.signal.aborted) setListLoading(false); }
       }
-      if (!controller.signal.aborted) timer = setTimeout(load, 3000);
     }
-    load(true);
-    return () => { controller.abort(); clearTimeout(timer); };
+    let first = true;
+    const stop = liveLoop({ url: INBOX_EVENTS, signal: controller.signal, run: () => { const now = first; first = false; return load(now); } });
+    return () => { controller.abort(); stop(); };
   }, [status, assignment, priority, sla, search, offset, unreadOnly, refresh, page, actionLoading]);
 
   const visibleChats = conversations;
@@ -287,7 +287,6 @@ function App({ user, onExpired, onLogout, logoutBusy, sessionError }) {
   useEffect(() => {
     if (page !== 'inbox' || actionLoading) return;
     const controller = new AbortController();
-    let timer;
     setDetail(previous => previous?.conversation_id === activeId && previous.message_page.before === messageBefore ? previous : null);
     setDetailError('');
     setDetailLoading(Boolean(activeId));
@@ -302,10 +301,12 @@ function App({ user, onExpired, onLogout, logoutBusy, sessionError }) {
           if (!controller.signal.aborted) { if (error.status === 401) onExpired(); setDetailError(error.message || 'Không tải được hội thoại.'); }
         } finally { if (!controller.signal.aborted) setDetailLoading(false); }
       }
-      if (!controller.signal.aborted) timer = setTimeout(load, 3000);
     }
-    if (activeId) load(true);
-    return () => { controller.abort(); clearTimeout(timer); };
+    if (!activeId) return () => controller.abort();
+    let first = true;
+    const stop = liveLoop({ url: INBOX_EVENTS, signal: controller.signal, match: data => Array.isArray(data.conversations) && data.conversations.includes(activeId),
+      run: () => { const now = first; first = false; return load(now); } });
+    return () => { controller.abort(); stop(); };
   }, [activeId, messageBefore, detailRetry, page, actionLoading]);
 
   // Ignore previous customer's detail before effect cleanup runs.

@@ -177,6 +177,7 @@ Push lên `main` thì Vercel và Railway tự deploy lại. Service `api` mất 
 | Đăng nhập xong vẫn bị đăng xuất | Mở domain Railway thay vì domain Vercel | Chỉ dùng domain Vercel |
 | `503 Ollama chưa sẵn sàng` | Model đang tải, hoặc `OLLAMA_HOST` sai, hoặc service `ollama` thiếu RAM | Xem log service `ollama`; kiểm tra tên service là `ollama` |
 | Thỉnh thoảng lỗi `ROUTER_EXTERNAL_TARGET_ERROR` khi hỏi AI | Câu trả lời mất hơn 120 giây | Tăng CPU cho service `ollama`; đặt `LLM_KEEP_ALIVE=30m` để tránh nạp lại mô hình; câu trả lời vẫn được lưu và hiện sau |
+| Inbox/chat chỉ cập nhật sau vài giây, không tức thì | Proxy chặn hoặc đệm stream SSE `/api/v1/events/inbox`, `/api/v1/widget/events` | Không ảnh hưởng chức năng: trang tự quay về polling 3 giây. Kiểm tra trong tab Network rằng request `events` có kiểu `eventsource` và trả 200 |
 | Bot Telegram trả lời hai lần hoặc lỗi 409 | Có hai nơi cùng polling một bot | Tắt Telegram ở máy local |
 
 ## Giới hạn

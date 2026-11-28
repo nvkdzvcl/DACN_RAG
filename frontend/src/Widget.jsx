@@ -8,6 +8,7 @@ import MessageInput from './MessageInput';
 import './portal.css';
 import { CustomerHistory, CustomerProfile } from './CustomerAccount';
 import CustomerProducts from './CustomerProducts';
+import { WIDGET_EVENTS, liveLoop } from './live';
 import AuthLayout, { AuthInput } from './AuthLayout';
 import CustomerEmail, { takeEmailLink } from './CustomerEmail';
 import { clearDrafts, useDrafts } from './drafts';
@@ -139,7 +140,6 @@ export default function Widget() {
   useEffect(() => {
     if (!session || busy || handoffBusy || loading || historyLoading) return;
     const controller = new AbortController();
-    let timer;
     async function poll() {
       if (!document.hidden) {
         const version = ++sequence.current;
@@ -153,10 +153,9 @@ export default function Widget() {
           }
         }
       }
-      if (!controller.signal.aborted) timer = setTimeout(poll, 3000);
     }
-    timer = setTimeout(poll, 3000);
-    return () => { controller.abort(); clearTimeout(timer); };
+    const stop = liveLoop({ url: WIDGET_EVENTS, signal: controller.signal, run: poll, delay: 3000 });
+    return () => { controller.abort(); stop(); };
   }, [session?.conversation_id, messageBefore, busy, handoffBusy, loading, historyLoading]);
 
   useLayoutEffect(() => {
