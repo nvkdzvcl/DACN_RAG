@@ -185,6 +185,20 @@ class TelegramShopTests(unittest.TestCase):
         listed = agent.get('/api/v1/workspace/orders').json()['items'][0]
         self.assertEqual((listed['product_name'], listed['quantity'], listed['amount'], listed['pay_amount'], listed['payment_method'],
                           listed['phone'], listed['source']), ('iPhone 16 128GB', 3, 59_970_000, 59_970, 'bank', '0912345678', 'telegram'))
+        self.assertTrue(listed['awaiting_payment'])
+        # Newest first, "Chờ thanh toán" filter, search by phone.
+        self.checkout(quantity='1', method='cod', phone='0987654321')
+        cod = self.db.query(Order).filter_by(payment_method='cod').one()
+        ids = [item['id'] for item in agent.get('/api/v1/workspace/orders').json()['items']]
+        self.assertEqual(ids, [cod.id, order.id])
+        waiting = agent.get('/api/v1/workspace/orders', params={'status': 'awaiting_payment'}).json()['items']
+        self.assertEqual([item['id'] for item in waiting], [order.id])
+        found = agent.get('/api/v1/workspace/orders', params={'q': '0987654321'}).json()['items']
+        self.assertEqual([item['id'] for item in found], [cod.id])
+        self.assertEqual(agent.get('/api/v1/workspace/orders', params={'status': 'unpaid'}).status_code, 422)
+        cod.status = 'cancelled'  # put the stock back so the checks below see 12 again
+        self.db.get(Product, 'p1').stock += 1
+        self.db.commit()
         edit = {'status': 'cancelled', 'tracking_code': None, 'expected': {'status': 'processing', 'tracking_code': None}}
         self.assertEqual(admin.patch(f'/api/v1/workspace/orders/{order.id}', json=edit).status_code, 200)
         self.db.expire_all()

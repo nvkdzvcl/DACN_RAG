@@ -353,3 +353,5 @@
 .portalOrderResult .paymentPanel dl.paymentFacts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; border: 0; flex-basis: auto; }
 .portalOrderResult .paymentPanel .paymentFacts > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 10px; }
 .portalOrderResult .paymentPanel .paymentQr { justify-items: center; }
+.statusPill.order-awaiting { background: #fde8f0; color: #a3214f; }
+[data-theme=dark] .statusPill.order-awaiting { background: #46202f; color: #ffb0cb; }

@@ -17,6 +17,7 @@ from app.db.session import get_db
 from app.models.support import (PRODUCT_CATEGORIES, AuthSession, Conversation, Customer, CustomerAccount, KnowledgeDocument, Message,
                                 Order, OrderAccess, Product, Ticket, User, now_utc)
 from app.services.products import product_data
+from app.services.shop import awaiting_payment
 from app.services.sla_service import RESPONSE_MINUTES, ticket_slas, utc
 from app.services import insights
 from app.telegram import telegram_status
@@ -122,7 +123,12 @@ def order_data(order, name, product_name=None):
             'product_name': product_name, 'quantity': order.quantity, 'unit_price': order.unit_price,
             'amount': order.amount, 'pay_amount': order.pay_amount, 'created_at': order.created_at,
             'payment_method': order.payment_method, 'source': order.source, 'recipient_name': order.recipient_name,
-            'phone': order.phone, 'address': order.address, 'delivery_note': order.delivery_note}
+            'phone': order.phone, 'address': order.address, 'delivery_note': order.delivery_note,
+            'awaiting_payment': awaiting_payment(order)}
+
+
+# Newest first; old demo orders without a creation time go last.
+NEWEST_ORDERS = (Order.created_at.is_(None), Order.created_at.desc(), Order.id.desc())
 
 
 @router.get('/customers')
@@ -153,7 +159,7 @@ def customer_detail(customer_id: str, db: Session = Depends(get_db)):
     return customer_data(customer) | {
         'conversations': [{'id': c.id, 'channel': c.channel, 'status': c.status, 'created_at': c.created_at} for c in chats],
         'conversation_count': db.query(Conversation).filter_by(customer_id=customer_id).count(),
-        'orders': [order_data(o, customer.display_name) for o in orders_query.order_by(Order.id).limit(20)],
+        'orders': [order_data(o, customer.display_name) for o in orders_query.order_by(*NEWEST_ORDERS).limit(20)],
         'order_count': orders_query.count()}
 
 
@@ -254,18 +260,23 @@ def save_payment_settings(payload: PaymentSettings, db: Session = Depends(get_db
 
 
 @router.get('/orders')
-def orders(q: str = Query('', max_length=160), status: OrderStatus | None = None,
+def orders(q: str = Query('', max_length=160), status: OrderStatus | Literal['awaiting_payment'] | None = None,
            customer_id: str | None = Query(None, max_length=64), offset: int = Query(0, ge=0),
            limit: int = Query(25, ge=1, le=100), db: Session = Depends(get_db)):
     query = db.query(Order, Customer.display_name).join(Customer, Order.customer_id == Customer.id)
     if q.strip():
         query = query.filter(or_(*(column.contains(q.strip(), autoescape=True)
-                                  for column in (Order.id, Customer.display_name, Order.tracking_code))))
-    if status:
+                                  for column in (Order.id, Customer.display_name, Order.tracking_code,
+                                                 Order.phone, Order.recipient_name))))
+    if status == 'awaiting_payment':
+        # Bank-transfer shop orders the staff have not marked paid yet (same rule as shop.awaiting_payment).
+        query = query.filter(Order.status == 'processing', Order.pay_amount.isnot(None),
+                             or_(Order.payment_method.is_(None), Order.payment_method != 'cod'))
+    elif status:
         query = query.filter(Order.status == status)
     if customer_id:
         query = query.filter(Order.customer_id == customer_id)
-    page = query.order_by(Order.id).offset(offset).limit(limit).all()
+    page = query.order_by(*NEWEST_ORDERS).offset(offset).limit(limit).all()
     names = {p.id: p.name for p in db.query(Product).filter(Product.id.in_([o.product_id for o, _ in page if o.product_id]))}
     return {'total': query.count(), 'items': [order_data(o, name, names.get(o.product_id)) for o, name in page]}
 

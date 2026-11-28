@@ -307,3 +307,15 @@
 .shell .orderDelivery dt { color: var(--rd-muted); }
 .shell .orderDelivery dd { margin: 0; color: var(--rd-ink); overflow-wrap: anywhere; }
 .shell .orderDelivery a { color: var(--rd-accent); font-weight: 600; text-decoration: none; }
+/* Orders table: newest first, product/total/payment/date visible without opening the panel. */
+.shell .ordersTable .orderCustomerCell { display: grid; gap: 1px; }
+.shell .ordersTable .orderCustomerCell small { font-size: 11.5px; color: var(--rd-muted); }
+.shell .ordersTable .orderProductCell { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.shell .ordersTable .orderProductCell b { font-weight: 600; color: var(--rd-ink-2); }
+.shell .ordersTable .recordId { display: block; font-size: 11.5px; color: var(--rd-muted); }
+@media (min-width: 761px) {
+  .shell .management .ordersTable :is(.orderMoney, .orderDate) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .shell .management .ordersTable th:nth-child(4), .shell .management .ordersTable th:nth-child(7) { text-align: right; }
+  .shell .management .ordersTable td:nth-child(5) { white-space: nowrap; }
+}
+.shell .orderPlaced { margin: -6px 0 12px; font-size: 12.5px; color: var(--rd-muted); }
