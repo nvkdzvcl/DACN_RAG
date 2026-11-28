@@ -64,11 +64,12 @@ function ToolTrace({ trace }) {
     skipped: ['Bỏ qua lượt xử lý cũ', 'Có tin mới hoặc trạng thái hội thoại đã đổi trước khi thực thi công cụ.'],
   };
   const [status, note] = states[trace.status] || ['Chưa xác định', 'Chưa có mô tả cho trạng thái nhật ký này.'];
-  const tool = ({__proto__:null, lookup_order:'Tra cứu đơn hàng', handoff:'Chuyển nhân viên', rag:'Hỏi chính sách'})[trace.tool];
-  const outcome = ({__proto__:null, found:'Tìm thấy đơn trong phạm vi được phép', not_found_or_not_owned:'Không tìm thấy đơn hoặc chưa có quyền tra cứu; chuyển nhân viên'})[trace.outcome];
+  const tool = ({__proto__:null, lookup_order:'Tra cứu đơn hàng', product_info:'Tra cứu sản phẩm', handoff:'Chuyển nhân viên', rag:'Hỏi chính sách'})[trace.tool];
+  const outcome = ({__proto__:null, found:'Tìm thấy đơn trong phạm vi được phép', not_found_or_not_owned:'Không tìm thấy đơn hoặc chưa có quyền tra cứu; chuyển nhân viên', shown:'Trả giá và tồn kho hiện tại từ danh mục', unavailable:'Sản phẩm không còn bán'})[trace.outcome];
   return <details className="toolTrace"><summary>Nhật ký công cụ · {status}</summary>
     <p>{note}</p><dl>
       {typeof trace.order_id === 'string' && <><dt>Mã đơn</dt><dd>{trace.order_id.slice(0, 64)}</dd></>}
+      {Array.isArray(trace.products) && trace.products.length > 0 && <><dt>Sản phẩm khớp</dt><dd>{trace.products.filter(name => typeof name === 'string').slice(0, 8).join(', ')}</dd></>}
       {tool && <><dt>Hành động</dt><dd>{tool}</dd></>}
       {outcome && <><dt>Kết quả</dt><dd>{outcome}</dd></>}
     </dl><small>Chỉ nhân viên xem được. Mục này không chạy lại công cụ.</small>
