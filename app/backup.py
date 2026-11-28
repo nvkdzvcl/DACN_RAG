@@ -87,15 +87,17 @@ def verify(source):
     source = plain_path(source)
     plain_path(source / 'manifest.json')
     manifest = json.loads((source / 'manifest.json').read_text(encoding='utf-8'))
-    if not isinstance(manifest, dict) or manifest.get('format') != 1 or not isinstance(manifest.get('files'), dict):
+    # Format 1: offline CLI backup with vectors. Format 2: automatic online backup, vectors rebuilt on restore.
+    if not isinstance(manifest, dict) or manifest.get('format') not in (1, 2) or not isinstance(manifest.get('files'), dict):
         raise ValueError('Invalid backup manifest')
+    auto = manifest['format'] == 2
     actual = inventory(source, source / 'vectors/.lock')
     actual.pop('manifest.json', None)
     if actual != manifest['files'] or not {'database.sqlite'} <= actual.keys():
         raise ValueError('Backup files do not match SHA-256 manifest')
-    if any(name != 'database.sqlite' and not name.startswith(('vectors/', 'knowledge/')) for name in actual):
+    if any(name != 'database.sqlite' and not name.startswith(('knowledge/',) if auto else ('vectors/', 'knowledge/')) for name in actual):
         raise ValueError('Unexpected backup path')
-    if not (source / 'vectors').is_dir() or not (source / 'knowledge').is_dir():
+    if not (source / 'knowledge').is_dir() or not auto and not (source / 'vectors').is_dir():
         raise ValueError('Missing backup directories')
     if check_database(source / 'database.sqlite') != manifest.get('schema_versions'):
         raise ValueError('Schema does not match manifest')
@@ -105,7 +107,7 @@ def verify(source):
 def restore(source, destination):
     source, destination = map(plain_path, (source, destination))
     separate([source, destination])
-    verify(source)
+    auto = verify(source)['format'] == 2
     shutil.copytree(source, destination, ignore=lambda directory, names:
                     ['.lock'] if Path(directory) == source / 'vectors' and (source / 'vectors/.lock').is_file() else [])
     verify(destination)
@@ -115,11 +117,19 @@ def restore(source, destination):
             if not db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
                 continue
             db.execute(f'DELETE FROM {table}')
+        if auto:
+            # No vectors in an automatic backup: documents must be indexed again from the restored files.
+            db.execute("UPDATE knowledge_documents SET status = 'failed', index_version = NULL, "
+                       "error_message = 'Khôi phục từ bản sao lưu tự động. Hãy lập chỉ mục lại.'")
+    if auto:
+        (destination / 'vectors').mkdir()
     (destination / 'manifest.json').unlink()
     (destination / 'RESTORED.txt').write_text(
         'Restore completed; sessions and order grants revoked.\n'
         'Keep TELEGRAM_ENABLED=false. Review delivery history before enabling a restored bot.\n'
-        'Use database.sqlite, vectors/ and knowledge/ together; keep original data unchanged.\n', encoding='utf-8')
+        'Use database.sqlite, vectors/ and knowledge/ together; keep original data unchanged.\n'
+        + ('Automatic backup: vectors/ is empty; re-index every document in Kho tri thức after starting.\n' if auto else ''),
+        encoding='utf-8')
 
 
 def main():

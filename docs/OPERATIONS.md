@@ -114,3 +114,27 @@ Chạy `python -m app.measure_load --clients 10 --rounds 20 --conversations 500 
 Từ schema v8, khôi phục thu hồi thêm `customer_sessions`. Tài khoản khách và lịch sử vẫn giữ; khách cần đăng nhập lại. Xem [CUSTOMER_AUTH.md](CUSTOMER_AUTH.md).
 
 Schema v9 bổ sung xác minh và khôi phục email. Restore thu hồi cả `customer_email_tokens` để liên kết trước sao lưu không còn dùng được. Cấu hình SMTP và giới hạn giao thư: [CUSTOMER_AUTH.md](CUSTOMER_AUTH.md).
+
+
+## Sao lưu tự động khi đang chạy (28/11/2026)
+
+Dùng cho máy chủ không dừng được để sao lưu (Railway). Bật bằng biến môi trường; `Dockerfile` bật sẵn:
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `BACKUP_INTERVAL_HOURS` | `0` (tắt); Docker `24` | Khoảng cách giữa hai bản. Kiểm tra mỗi 10 phút, tính từ bản mới nhất trên đĩa nên khởi động lại không tạo thêm bản |
+| `BACKUP_DIR` | `data/backups/auto`; Docker `/data/backups` | Thư mục chứa `auto-YYYYMMDD-HHMMSS/` |
+| `BACKUP_KEEP` | `7` | Số bản giữ lại, xóa bản cũ hơn |
+
+Mỗi bản gồm `database.sqlite` (API online backup của SQLite, an toàn khi đang ghi), `knowledge/` (sao chép khi giữ khóa tài liệu nên không có upload/xóa xen giữa) và `manifest.json` định dạng 2 với SHA-256 từng file. Không sao chép Qdrant vì kho nhúng đang mở không sao chép an toàn được; vector suy ra từ tài liệu nên được dựng lại. Bản đang ghi nằm ở `.partial-*` rồi mới đổi tên; lỗi giữa chừng không để lại bản hỏng (bản partial cũ hơn một ngày bị dọn).
+
+Admin vào **Cài đặt → Sao lưu dữ liệu** để xem lịch, danh sách, **Sao lưu ngay** và **Tải xuống** ZIP (API `GET/POST /api/v1/backups`, `GET /api/v1/backups/{name}/download`, chỉ admin). Nhân viên thường không thấy mục này. ZIP chứa hội thoại, hash mật khẩu: lưu nơi riêng tư.
+
+Khôi phục dùng cùng CLI, nhận cả định dạng 1 và 2:
+
+```powershell
+python -m app.backup verify data/backups/auto/auto-20261128-020000
+python -m app.backup restore data/backups/auto/auto-20261128-020000 data/restored/auto-check
+```
+
+Với bản tự động, restore tạo `vectors/` rỗng, thu hồi phiên/quyền như bản offline và đánh dấu mọi tài liệu "Khôi phục từ bản sao lưu tự động. Hãy lập chỉ mục lại."; sau khi chạy ứng dụng trên dữ liệu khôi phục, vào Kho tri thức bấm lập chỉ mục lại từng tài liệu. Kiểm thử: `app/tests/test_auto_backup.py`.

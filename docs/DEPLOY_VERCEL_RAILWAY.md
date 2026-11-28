@@ -82,7 +82,7 @@ Vì sao làm như vậy:
    TELEGRAM_ENABLED=false
    ```
 
-   `DATABASE_URL`, `QDRANT_PATH`, `KNOWLEDGE_PATH` đã có sẵn trong `Dockerfile` (trỏ vào `/data`), không cần đặt.
+   `DATABASE_URL`, `QDRANT_PATH`, `KNOWLEDGE_PATH` đã có sẵn trong `Dockerfile` (trỏ vào `/data`), không cần đặt. Sao lưu tự động cũng bật sẵn: `BACKUP_DIR=/data/backups`, `BACKUP_INTERVAL_HOURS=24`, `BACKUP_KEEP=7` (đặt `BACKUP_INTERVAL_HOURS=0` để tắt).
 5. Deploy.
 
 **Kiểm tra:**
@@ -183,5 +183,5 @@ Push lên `main` thì Vercel và Railway tự deploy lại. Service `api` mất 
 ## Giới hạn
 
 - Một bản API, SQLite và Qdrant nhúng trên volume: hợp với demo và đồ án, chưa phù hợp tải lớn.
-- Chưa có sao lưu tự động trên Railway. Công cụ `python -m app.backup` cần dừng API (`--offline`), nên chưa áp dụng được trực tiếp cho volume đang chạy.
+- Sao lưu tự động (từ 28/11/2026) chạy trong API mỗi 24 giờ, giữ 7 bản trong `/data/backups`: cơ sở dữ liệu (SQLite online backup) và tài liệu tri thức, không gồm vector (lập chỉ mục lại khi khôi phục). Bản sao nằm cùng volume, nên mất volume là mất cả bản sao: admin tải ZIP định kỳ ở **Cài đặt → Sao lưu dữ liệu**; có thể bật thêm Volume Backups của Railway (gói trả phí) làm bản thứ hai. Khôi phục: giải nén ZIP rồi chạy `python -m app.backup restore <thư mục> <thư mục mới>` (xem docs/OPERATIONS.md).
 - Thời gian trả lời phụ thuộc CPU Railway; chưa đo tải trên môi trường này.

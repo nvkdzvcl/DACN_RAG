@@ -27,11 +27,14 @@ from app.db.migrations import migrate
 from app.rag.ollama import ProviderError
 from app.rag.vector_store import vector_store
 from app.telegram import start_telegram
+from app.api.backups import router as backups_router
+from app.services import auto_backup
 from app.core.proxy import allowed
 
 @asynccontextmanager
 async def lifespan(app):
     migrate(engine)
+    backups = auto_backup.start()  # first check one minute after startup
     with engine.begin() as connection:
         connection.execute(text("UPDATE knowledge_documents SET status = 'failed', index_version = NULL, error_message = 'Xử lý bị gián đoạn. Hãy lập chỉ mục lại.' WHERE status = 'processing'"))
     events.bind(asyncio.get_running_loop())
@@ -43,6 +46,9 @@ async def lifespan(app):
         if telegram:
             telegram[0].set()
             await asyncio.to_thread(telegram[1].join)
+        if backups:
+            backups[0].set()
+            await asyncio.to_thread(backups[1].join, 30)
         vector_store.close()
 
 app = FastAPI(title="AI Customer Support Platform", version="0.1.0", lifespan=lifespan)
@@ -53,7 +59,7 @@ app.include_router(customer_auth_router)
 app.include_router(workspace_router)
 for staff_router in (router, document_router, chunks_router, search_router, answer_router, orders_router, process_router, inbox_router, readiness_router):
     app.include_router(staff_router, dependencies=[Depends(require_staff)])
-for admin_router in (seed_router,):
+for admin_router in (seed_router, backups_router):
     app.include_router(admin_router, dependencies=[Depends(require_admin)])
 
 

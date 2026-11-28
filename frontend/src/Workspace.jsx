@@ -209,9 +209,37 @@ function PaymentSettings({ user, request, onExpired }) {
   </article>;
 }
 
+// Automatic backups (Railway): list, back up now, download a ZIP to keep off the server volume.
+const fileSize = bytes => bytes >= 1048576 ? `${(bytes / 1048576).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+function BackupSettings({ request, onExpired }) {
+  const state = useData('/backups', request, onExpired);
+  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
+  const data = state.data;
+  async function backUp() {
+    setBusy(true); setError(''); setNotice('');
+    try { const item = await request('/backups', { method: 'POST' }); setNotice(`Đã sao lưu lúc ${formatDateTime(item.created_at)}.`); state.reload(); }
+    catch (e) { setError(e.message); if (e.status === 401) onExpired(); }
+    finally { setBusy(false); }
+  }
+  return <article className="workspaceCard backupCard"><h2>Sao lưu dữ liệu</h2>
+    <p className="syncNote">Sao lưu cơ sở dữ liệu và tài liệu tri thức khi hệ thống đang chạy; vector được lập chỉ mục lại khi khôi phục. Bản sao nằm cùng ổ dữ liệu của máy chủ, nên hãy tải định kỳ một bản về máy. File chứa hội thoại và mật khẩu đã băm: giữ kín.</p>
+    <LoadState state={state} />
+    {data && <>
+      <div className="summaryLine"><span>Tự động</span><strong>{data.enabled ? `Mỗi ${data.interval_hours.toLocaleString('vi-VN')} giờ · giữ ${data.keep} bản` : 'Chưa bật (đặt BACKUP_INTERVAL_HOURS)'}</strong></div>
+      {data.last_error && <p role="alert" className="workspaceError">Lần sao lưu gần nhất lỗi: {data.last_error}</p>}
+      {data.items.length ? <ul className="backupList">{data.items.map(item => <li key={item.name}>
+        <span><b>{formatDateTime(item.created_at)}</b><small>{fileSize(item.size)} · {item.documents} tài liệu</small></span>
+        <a href={`/api/v1/backups/${encodeURIComponent(item.name)}/download`} download>Tải xuống</a></li>)}</ul>
+        : <p className="syncNote">Chưa có bản sao lưu nào.</p>}
+    </>}
+    {error && <p role="alert" className="workspaceError">{error}</p>}{notice && <p role="status" className="workspaceNotice">{notice}</p>}
+    <button className="primary wide" type="button" onClick={backUp} disabled={busy}>{busy ? 'Đang sao lưu...' : 'Sao lưu ngay'}</button>
+  </article>;
+}
+
 function SettingsPage({ user, request, onExpired }) {
   const state = useData('/workspace/settings', request, onExpired);
-  return <section className="management"><header><div><p className="eyebrow">HỆ THỐNG · CÀI ĐẶT</p><h1>Cài đặt</h1><p>Tài khoản, bảo mật và thông tin vận hành.</p></div></header><LoadState state={state} /><div className="reportGrid"><article className="workspaceCard"><h2>Tài khoản của bạn</h2><div className="summaryLine"><span>Tên hiển thị</span><strong>{user.display_name}</strong></div><div className="summaryLine"><span>Đăng nhập</span><strong>{user.username}</strong></div><div className="summaryLine"><span>Vai trò</span><strong>{user.role === 'admin' ? 'Quản trị viên' : 'Nhân viên'}</strong></div><h3>Đổi mật khẩu</h3><PasswordForm request={request} onExpired={onExpired} /></article><article className="workspaceCard"><h2>Kênh hỗ trợ</h2>{state.data?.channels.map(channel => <div className="summaryLine" key={channel.name}><span>{channel.name}<small className="syncNote">{channel.detail}</small></span><Badge value={channel.status} labels={{ available: 'Sẵn sàng', connected: 'Đã kết nối', connecting: 'Đang kết nối', error: 'Lỗi kết nối', not_connected: 'Chưa kết nối' }} /></div>)}<h3>Chính sách SLA hiện tại</h3><p>Phản hồi đầu tiên, tính 24/7.</p>{Object.entries(state.data?.sla_minutes || {}).map(([key, minutes]) => <div className="summaryLine" key={key}><span>{{ urgent: 'Khẩn cấp', high: 'Cao', normal: 'Bình thường', low: 'Thấp' }[key]}</span><strong>{minutes} phút</strong></div>)}<p className="syncNote">Chính sách cố định cho bản đồ án; chưa hỗ trợ chỉnh lịch làm việc và hạn SLA.</p></article></div><PaymentSettings user={user} request={request} onExpired={onExpired} />{user.role === 'admin' && <StaffAccounts request={request} onExpired={onExpired} />}</section>;
+  return <section className="management"><header><div><p className="eyebrow">HỆ THỐNG · CÀI ĐẶT</p><h1>Cài đặt</h1><p>Tài khoản, bảo mật và thông tin vận hành.</p></div></header><LoadState state={state} /><div className="reportGrid"><article className="workspaceCard"><h2>Tài khoản của bạn</h2><div className="summaryLine"><span>Tên hiển thị</span><strong>{user.display_name}</strong></div><div className="summaryLine"><span>Đăng nhập</span><strong>{user.username}</strong></div><div className="summaryLine"><span>Vai trò</span><strong>{user.role === 'admin' ? 'Quản trị viên' : 'Nhân viên'}</strong></div><h3>Đổi mật khẩu</h3><PasswordForm request={request} onExpired={onExpired} /></article><article className="workspaceCard"><h2>Kênh hỗ trợ</h2>{state.data?.channels.map(channel => <div className="summaryLine" key={channel.name}><span>{channel.name}<small className="syncNote">{channel.detail}</small></span><Badge value={channel.status} labels={{ available: 'Sẵn sàng', connected: 'Đã kết nối', connecting: 'Đang kết nối', error: 'Lỗi kết nối', not_connected: 'Chưa kết nối' }} /></div>)}<h3>Chính sách SLA hiện tại</h3><p>Phản hồi đầu tiên, tính 24/7.</p>{Object.entries(state.data?.sla_minutes || {}).map(([key, minutes]) => <div className="summaryLine" key={key}><span>{{ urgent: 'Khẩn cấp', high: 'Cao', normal: 'Bình thường', low: 'Thấp' }[key]}</span><strong>{minutes} phút</strong></div>)}<p className="syncNote">Chính sách cố định cho bản đồ án; chưa hỗ trợ chỉnh lịch làm việc và hạn SLA.</p></article></div><PaymentSettings user={user} request={request} onExpired={onExpired} />{user.role === 'admin' && <BackupSettings request={request} onExpired={onExpired} />}{user.role === 'admin' && <StaffAccounts request={request} onExpired={onExpired} />}</section>;
 }
 
 
