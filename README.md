@@ -2,6 +2,26 @@
 
 Đồ án xây dựng nền tảng trợ lý AI hỗ trợ khách hàng đa kênh dựa trên Agentic RAG.
 
+## Chạy nhanh bằng Docker (một lệnh)
+
+Yêu cầu: Docker Desktop (hoặc Docker Engine + Compose v2), khoảng 8 GB RAM trống và 6 GB đĩa.
+
+```powershell
+docker compose up -d
+```
+
+Mở <http://localhost:8080> (khách hàng: `/chat`, nhân viên: `/`). Lần đầu Ollama tải `qwen3:4b` và `embeddinggemma:300m` (khoảng 3,5 GB) rồi hệ thống tự lập chỉ mục 12 tài liệu chính sách; theo dõi bằng `docker compose logs -f api` cho đến dòng `Demo seed: 12 policy documents indexed`. Các lần sau khởi động trong vài giây, dữ liệu giữ trong volume `data` và `ollama`.
+
+Dữ liệu seed (bật bằng `DEMO_SEED=true` trong `docker-compose.yml`, chạy lại nhiều lần không bị trùng): tài khoản demo bên dưới, 24 sản phẩm minh họa có tồn kho, 3 đơn mẫu của khách demo (đã giao, đang giao, COD đang xử lý) và 12 tài liệu chính sách FPT Shop trong `knowledge/fptshop`.
+
+| Vai trò | Đăng nhập | Mật khẩu |
+|---|---|---|
+| Quản trị viên | `admin` (trang `/`) | `Admin@Demo2026` |
+| Nhân viên | `agent` (trang `/`) | `Agent@Demo2026` |
+| Khách hàng (email đã xác minh) | `khachhang@example.com` (trang `/chat`) | `Khach@Demo2026` |
+
+Mật khẩu demo chỉ dùng cho máy cá nhân; đổi bằng biến `DEMO_ADMIN_PASSWORD`, `DEMO_AGENT_PASSWORD`, `DEMO_CUSTOMER_PASSWORD` trước khi mở ra Internet. Thành phần: `ollama` (model), `api` (FastAPI, SQLite, Qdrant embedded trên volume `/data`, sao lưu tự động mỗi 24 giờ), `web` (React build phục vụ bằng nginx, chuyển `/api` sang API cùng origin, hỗ trợ SSE). Có GPU NVIDIA: bỏ chú thích khối `deploy` của service `ollama`. Dừng: `docker compose down` (thêm `-v` để xóa dữ liệu).
+
 ## Phạm vi nghiệp vụ mặc định
 
 - Doanh nghiệp mẫu: cửa hàng bán lẻ trực tuyến.

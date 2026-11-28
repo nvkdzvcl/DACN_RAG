@@ -28,51 +28,65 @@ def main(argv=None):
         load_dotenv(args.env_file, override=False)
 
     # Load configuration before importing the application's database engine.
-    from pydantic import ValidationError
-    from app.api.workspace import ProductFields
     from app.db.migrations import migrate
     from app.db.session import SessionLocal, engine
-    from app.models.support import Product, now_utc
 
     try:
-        items = json.loads(args.file.read_text(encoding='utf-8'))['products']
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        parser.error(f'Cannot read catalogue {args.file}: {exc}')
-    rows = []
-    for number, item in enumerate(items, 1):
-        try:
-            if args.file == DEFAULT_FILE and isinstance(item, dict):
-                item = {'description': DEMO_NOTE, **item}
-            rows.append(ProductFields(**item).model_dump())
-        except (ValidationError, TypeError) as exc:
-            parser.error(f'Product {number} is invalid: {exc}')
-    names = [row['name'].casefold() for row in rows]
-    if len(set(names)) != len(names):
-        parser.error('The file lists the same product name twice')
-
+        rows = load_catalogue(args.file)
+    except ValueError as exc:
+        parser.error(str(exc))
     migrate(engine)
-    created = updated = unchanged = 0
     with SessionLocal() as db:
-        existing = {product.name.casefold(): product for product in db.query(Product).all()}
-        for row in rows:
-            product = existing.get(row['name'].casefold())
-            if product is None:
-                db.add(Product(id=str(uuid4()), **row, in_stock=row['stock'] > 0))
-                created += 1
-            elif any(getattr(product, key) != value for key, value in row.items()):
-                for key, value in row.items():
-                    setattr(product, key, value)
-                product.in_stock = product.stock > 0
-                product.updated_at = now_utc()
-                updated += 1
-            else:
-                unchanged += 1
+        created, updated, unchanged = upsert(db, rows)
         if args.dry_run:
             db.rollback()
         else:
             db.commit()
     mode = 'Dry run, nothing written' if args.dry_run else 'Imported'
     print(f'{mode}: {created} new, {updated} updated, {unchanged} unchanged ({len(rows)} in {args.file.name}).')
+
+
+def load_catalogue(path=DEFAULT_FILE):
+    """Validated product rows from a catalogue file (same rules as the staff API); ValueError on any problem."""
+    from pydantic import ValidationError
+    from app.api.workspace import ProductFields
+    try:
+        items = json.loads(Path(path).read_text(encoding='utf-8'))['products']
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise ValueError(f'Cannot read catalogue {path}: {exc}') from exc
+    rows = []
+    for number, item in enumerate(items, 1):
+        try:
+            if Path(path) == DEFAULT_FILE and isinstance(item, dict):
+                item = {'description': DEMO_NOTE, **item}
+            rows.append(ProductFields(**item).model_dump())
+        except (ValidationError, TypeError) as exc:
+            raise ValueError(f'Product {number} is invalid: {exc}') from exc
+    names = [row['name'].casefold() for row in rows]
+    if len(set(names)) != len(names):
+        raise ValueError('The file lists the same product name twice')
+    return rows
+
+
+def upsert(db, rows):
+    """Adds new products and updates changed ones by name; returns (created, updated, unchanged). Caller commits."""
+    from app.models.support import Product, now_utc
+    created = updated = unchanged = 0
+    existing = {product.name.casefold(): product for product in db.query(Product).all()}
+    for row in rows:
+        product = existing.get(row['name'].casefold())
+        if product is None:
+            db.add(Product(id=str(uuid4()), **row, in_stock=row['stock'] > 0))
+            created += 1
+        elif any(getattr(product, key) != value for key, value in row.items()):
+            for key, value in row.items():
+                setattr(product, key, value)
+            product.in_stock = product.stock > 0
+            product.updated_at = now_utc()
+            updated += 1
+        else:
+            unchanged += 1
+    return created, updated, unchanged
 
 
 if __name__ == '__main__':
