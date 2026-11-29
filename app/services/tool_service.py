@@ -14,7 +14,7 @@ def select_order_tool(content, order_id):
         'required': ['name', 'arguments'], 'additionalProperties': False}
     raw = chat([{'role': 'system', 'content':
         'Chọn đúng một hành động cho yêu cầu khách trong JSON. '
-        'lookup_order: khách muốn biết trạng thái hoặc mã vận đơn của đơn cụ thể. '
+        'lookup_order: khách muốn biết trạng thái, thanh toán, sản phẩm hoặc mã vận đơn của đơn cụ thể. '
         'handoff: khách muốn hủy, đổi thông tin đơn, khiếu nại hoặc gặp nhân viên. '
         'rag: khách hỏi chính sách chung của cửa hàng, kể cả khi nêu mã đơn. '
         'Nếu khách vừa hỏi trạng thái vừa yêu cầu hủy hoặc đổi thông tin đơn, ưu tiên handoff để nhân viên xử lý cả yêu cầu; kể cả yêu cầu có điều kiện. '

@@ -97,5 +97,27 @@ class ProductToolTests(unittest.TestCase):
         self.assertEqual(product_tool.product_answer(self.db, ['p5'])[1], 0)
 
 
+    def test_catalogue_question_lists_categories_from_the_database(self):
+        self.assertEqual(self.names('hiện shop đang có những loại sản phẩm nào'), ['Danh mục chung: các loại hàng cửa hàng đang bán'])
+        for text in ('Shop bán gì vậy?', 'shop kinh doanh những mặt hàng gì', 'xem danh mục'):
+            self.assertEqual(product_tool.candidates(self.db, text), [product_tool.CATALOGUE_CANDIDATE], text)
+        self.send('hiện shop đang có những loại sản phẩm nào', {'name': 'product_info', 'arguments': {'product_ids': ['catalogue']}})
+        answer = self.last('ai').content
+        # Counts come from active products only (the hidden phone is left out); no price is invented.
+        self.assertIn('• 📱 Điện thoại: 2 sản phẩm', answer)
+        self.assertIn('• 💻 Laptop: 1 sản phẩm', answer)
+        self.assertIn('• 🎧 Phụ kiện: 1 sản phẩm', answer)
+        self.assertIn('/products', answer)
+        self.assertNotIn('₫', answer)
+        self.rag.assert_not_called()
+
+    def test_catalogue_word_in_a_policy_question_still_goes_to_rag(self):
+        self.send('Sản phẩm nào được đổi trả?', {'name': 'rag', 'arguments': {'product_ids': []}})
+        self.rag.assert_called_once()
+        self.assertEqual(self.last('customer').tool_trace['status'], 'rag')
+        self.db.query(Product).update({'active': False})
+        self.db.commit()
+        self.assertEqual(product_tool.catalogue_answer(self.db), ('Hiện cửa hàng chưa có sản phẩm nào đang bán.', 0))
+
 if __name__ == '__main__':
     unittest.main()
