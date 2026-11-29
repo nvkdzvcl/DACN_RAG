@@ -548,6 +548,18 @@ class RagTests(unittest.TestCase):
         self.assertFalse(chat['stream'])
         self.assertEqual(chat['options'], {'temperature': 0, 'num_ctx': 8192, 'num_predict': 700})
 
+    def test_num_thread_caps_cpu_threads_when_configured(self):
+        reply = {'done': True, 'done_reason': 'stop', 'message': {'content': '{}'}}
+        with patch.dict(os.environ, {'LLM_NUM_THREAD': '8'}),                 patch('app.rag.ollama.call', side_effect=[{'embeddings': [[1.0, 0.0]]}, reply]) as call:
+            embed(['x'])
+            ollama_chat([], {})
+        self.assertEqual(call.call_args_list[0].args[1]['options'], {'num_thread': 8})
+        self.assertEqual(call.call_args_list[1].args[1]['options']['num_thread'], 8)
+        for value in ('', '0', 'eight'):
+            with patch.dict(os.environ, {'LLM_NUM_THREAD': value}), patch('app.rag.ollama.call', return_value=reply) as call:
+                ollama_chat([], {})
+            self.assertNotIn('num_thread', call.call_args.args[1]['options'], value)
+
     def test_chat_rejects_truncated_or_empty_output_and_hides_thinking(self):
         complete = {'done': True, 'done_reason': 'stop', 'message': {'content': '{"supported": false}', 'thinking': 'Internal reasoning'}}
         with patch('app.rag.ollama.call', return_value=complete):

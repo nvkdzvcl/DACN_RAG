@@ -11,6 +11,16 @@ CHAT_OPTIONS = {"temperature": 0, "num_ctx": 8192, "num_predict": 700}
 KEEP_ALIVE = os.getenv('LLM_KEEP_ALIVE', '5m')  # hosted CPU: a longer value avoids slow reloads, costs RAM
 
 
+def model_options(base=None):
+    """Ollama options; LLM_NUM_THREAD caps CPU threads. In a container Ollama may count the host's cores rather
+    than the vCPUs it was given (Railway Hobby: 8) and oversubscribe them, which slows CPU inference."""
+    options = dict(base or {})
+    threads = os.getenv('LLM_NUM_THREAD', '').strip()
+    if threads.isdigit() and int(threads) > 0:
+        options['num_thread'] = int(threads)
+    return options
+
+
 class ProviderError(RuntimeError):
     pass
 
@@ -43,7 +53,10 @@ def call(path, payload=None, *, timeout=180):
 
 
 def embed(texts: list[str]) -> list[list[float]]:
-    result = call("/api/embed", {"model": embedding_model(), "input": texts, "truncate": False, "keep_alive": KEEP_ALIVE})
+    payload = {"model": embedding_model(), "input": texts, "truncate": False, "keep_alive": KEEP_ALIVE}
+    if options := model_options():
+        payload["options"] = options
+    result = call("/api/embed", payload)
     vectors = result.get("embeddings")
     if not isinstance(vectors, list) or len(vectors) != len(texts):
         raise ProviderError("Ollama trả embedding không hợp lệ.")
@@ -58,7 +71,7 @@ def embed(texts: list[str]) -> list[list[float]]:
 def chat(messages, schema):
     result = call("/api/chat", {"model": chat_model(), "messages": messages, "format": schema,
                               "stream": False, "think": CHAT_THINK, "keep_alive": KEEP_ALIVE,
-                              "options": CHAT_OPTIONS})
+                              "options": model_options(CHAT_OPTIONS)})
     message = result.get("message")
     content = message.get("content") if isinstance(message, dict) else None
     if result.get("done_reason") == "length":
