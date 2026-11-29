@@ -35,7 +35,15 @@ def simple_reply(content: str) -> str | None:
     return None
 
 
-def process_message(db: Session, conversation: Conversation, content: str, external_message_id: str | None = None) -> dict:
+def idle(db, value):
+    """Ends the read transaction before model calls: no SQLite transaction may stay open while Ollama works."""
+    db.commit()
+    return value
+
+
+def process_message(db: Session, conversation: Conversation, content: str, external_message_id: str | None = None,
+                    defer=None) -> dict:
+    """defer(work): when given, model work runs later as work(db) with its own session (web chat background answers)."""
     content = content.strip()
     if not content or len(content) > 4000:
         raise HTTPException(422, "Message must contain 1-4000 nonblank characters")
@@ -103,74 +111,86 @@ def process_message(db: Session, conversation: Conversation, content: str, exter
                     should_generate = answer is None and not products
         # Persist inbound first. Ollama must never hold the conversation write lock.
         db.commit()
-        if order_id:
-            try:
-                selection = select_order_tool(content, order_id)
-                should_generate = selection is None
-            except ProviderError as exc:
-                error = str(exc)
-        elif products:
-            try:
-                selection = select_product_tool(content, products)
-                should_generate = selection is None
-            except ProviderError as exc:
-                error = str(exc)
-        if should_generate:
-            try:
-                rag = answer_question(content, history=history, db=db)
-                answer = rag["answer"]
-            except ProviderError as exc:
-                error = str(exc)
-            finally:
-                db.rollback()
-        ai_message_id = None
-        # Recheck after generation and serialize with document deletion/reindex.
-        with document_lock if answer else nullcontext():
-            db.execute(update(Conversation).where(Conversation.id == conversation_id).values(status=Conversation.status))
-            db.refresh(conversation)
-            current = conversation.status == "open" and conversation.last_customer_message_id == message_id
+        def finish(db, conversation):
+            """Model calls and the guarded write of the answer; runs in the request or in a background worker."""
+            nonlocal answer, error, selection, should_generate, rag, order_result
             if order_id:
-                trace = {**order_context, 'order_id': order_id, 'tool': selection['name'] if selection else None,
-                         'status': 'skipped' if not current else 'provider_error' if error else 'rag' if selection is None else 'executed'}
-                if current and selection:
-                    if selection['name'] == 'lookup_order':
-                        try:
-                            order_result = lookup_order(db, order_id, conversation.customer_id, conversation_id)
-                        except SQLAlchemyError as exc:
-                            logging.getLogger(__name__).exception('Order lookup failed for message %s', message_id)
-                            raise HTTPException(503, 'Không thể tra cứu đơn lúc này. Tin nhắn đã được lưu.') from exc
-                        trace['outcome'] = 'found' if order_result['found'] else 'not_found_or_not_owned'
-                        if order_result['found']:
-                            status = ORDER_STATUS_LABELS.get(order_result['status'], order_result['status'])
-                            answer = f"Đơn hàng {order_result['order_id']}: {status}."
-                            if order_result['tracking_code']:
-                                answer += f" Mã vận đơn: {order_result['tracking_code']}."
-                    if selection['name'] == 'handoff' or not order_result['found']:
-                        queue_handoff(db, conversation)
-                db.get(Message, message_id).tool_trace = trace
+                try:
+                    selection = select_order_tool(content, order_id)
+                    should_generate = selection is None
+                except ProviderError as exc:
+                    error = str(exc)
             elif products:
-                trace = {'products': [p['name'] for p in products], 'tool': selection['name'] if selection else None,
-                         'status': 'skipped' if not current else 'provider_error' if error else 'rag' if selection is None else 'executed'}
-                if current and selection:
-                    # Prices and stock come from the catalogue now, not from the model or the earlier read.
-                    answer, shown = product_answer(db, selection['arguments']['product_ids'])
-                    trace['outcome'] = 'shown' if shown else 'unavailable'
-                db.get(Message, message_id).tool_trace = trace
-            valid_sources = not rag or not rag.get("grounded") or sources_current(db, rag.get("reviewed_sources", rag["citations"]))
-            if answer and current and valid_sources:
-                ai_message_id = str(uuid4())
-                db.add(Message(id=ai_message_id, conversation_id=conversation_id, sender_type="ai", content=answer,
-                               citations=rag["citations"] if rag else [], reply_to_id=message_id))
-            else:
-                rag = None
-                if not current:
-                    order_result = None
-                    error = None
-            status = conversation.status
-            db.commit()
-        return {"message_id": message_id, "ai_message_id": ai_message_id, "status": status, "sentiment": sentiment,
-                "needs_handoff": status in {"handoff_requested", "assigned"}, "order_lookup": order_result,
-                "rag": rag, "ai_error": error}
+                try:
+                    selection = select_product_tool(content, products)
+                    should_generate = selection is None
+                except ProviderError as exc:
+                    error = str(exc)
+            if should_generate:
+                try:
+                    rag = answer_question(content, history=history, db=db)
+                    answer = rag["answer"]
+                except ProviderError as exc:
+                    error = str(exc)
+                finally:
+                    db.rollback()
+            ai_message_id = None
+            # Recheck after generation and serialize with document deletion/reindex.
+            with document_lock if answer else nullcontext():
+                db.execute(update(Conversation).where(Conversation.id == conversation_id).values(status=Conversation.status))
+                db.refresh(conversation)
+                current = conversation.status == "open" and conversation.last_customer_message_id == message_id
+                if order_id:
+                    trace = {**order_context, 'order_id': order_id, 'tool': selection['name'] if selection else None,
+                             'status': 'skipped' if not current else 'provider_error' if error else 'rag' if selection is None else 'executed'}
+                    if current and selection:
+                        if selection['name'] == 'lookup_order':
+                            try:
+                                order_result = lookup_order(db, order_id, conversation.customer_id, conversation_id)
+                            except SQLAlchemyError as exc:
+                                logging.getLogger(__name__).exception('Order lookup failed for message %s', message_id)
+                                raise HTTPException(503, 'Không thể tra cứu đơn lúc này. Tin nhắn đã được lưu.') from exc
+                            trace['outcome'] = 'found' if order_result['found'] else 'not_found_or_not_owned'
+                            if order_result['found']:
+                                status = ORDER_STATUS_LABELS.get(order_result['status'], order_result['status'])
+                                answer = f"Đơn hàng {order_result['order_id']}: {status}."
+                                if order_result['tracking_code']:
+                                    answer += f" Mã vận đơn: {order_result['tracking_code']}."
+                        if selection['name'] == 'handoff' or not order_result['found']:
+                            queue_handoff(db, conversation)
+                    db.get(Message, message_id).tool_trace = trace
+                elif products:
+                    trace = {'products': [p['name'] for p in products], 'tool': selection['name'] if selection else None,
+                             'status': 'skipped' if not current else 'provider_error' if error else 'rag' if selection is None else 'executed'}
+                    if current and selection:
+                        # Prices and stock come from the catalogue now, not from the model or the earlier read.
+                        answer, shown = product_answer(db, selection['arguments']['product_ids'])
+                        trace['outcome'] = 'shown' if shown else 'unavailable'
+                    db.get(Message, message_id).tool_trace = trace
+                valid_sources = not rag or not rag.get("grounded") or sources_current(db, rag.get("reviewed_sources", rag["citations"]))
+                if answer and current and valid_sources:
+                    ai_message_id = str(uuid4())
+                    db.add(Message(id=ai_message_id, conversation_id=conversation_id, sender_type="ai", content=answer,
+                                   citations=rag["citations"] if rag else [], reply_to_id=message_id))
+                else:
+                    rag = None
+                    if not current:
+                        order_result = None
+                        error = None
+                status = conversation.status
+                db.commit()
+            return {"message_id": message_id, "ai_message_id": ai_message_id, "status": status, "sentiment": sentiment,
+                    "needs_handoff": status in {"handoff_requested", "assigned"}, "order_lookup": order_result,
+                    "rag": rag, "ai_error": error}
+
+        # Web chat: return now and answer in the background, so a slow CPU model never hits a proxy timeout
+        # (Vercel waits 120 s). The answer arrives through the realtime stream like a staff reply.
+        if defer is not None and (order_id or products or should_generate):
+            defer(lambda worker_db: finish(worker_db, idle(worker_db, worker_db.get(Conversation, conversation_id))))
+            return {"message_id": message_id, "ai_message_id": None, "status": conversation.status, "sentiment": sentiment,
+                    "needs_handoff": conversation.status in {"handoff_requested", "assigned"}, "order_lookup": None,
+                    "rag": None, "ai_error": None, "answering": True}
+        return finish(db, conversation)
     except Exception:
         db.rollback()
         raise

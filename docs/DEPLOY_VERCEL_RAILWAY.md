@@ -28,7 +28,7 @@ Vì sao làm như vậy:
 
 | Vấn đề | Chi tiết | Ảnh hưởng |
 |---|---|---|
-| Thời gian chờ của Vercel | Vercel chờ tối đa **120 giây** để API bắt đầu trả lời; quá hạn trả lỗi `ROUTER_EXTERNAL_TARGET_ERROR` ([Vercel Limits](https://vercel.com/docs/limits)) | Ollama chạy CPU trên Railway có thể mất 30–90 giây mỗi câu trả lời. Nếu vượt 120 giây, tin nhắn vẫn được lưu và câu trả lời hiện ra sau vài giây nhờ widget tự làm mới, nhưng khách thấy lỗi tạm thời. |
+| Thời gian chờ của Vercel | Vercel chờ tối đa **120 giây** cho mỗi request ([Vercel Limits](https://vercel.com/docs/limits)) | Đo trên Railway Hobby (8 vCPU, CPU): 73–116 giây mỗi câu trả lời. Từ 29/11/2026 web chat trả lời chạy nền: request trả về sau tối đa `WIDGET_ANSWER_WAIT` (25) giây, câu trả lời đến sau qua realtime, nên không còn lỗi quá hạn. `LLM_NUM_THREAD=8` giới hạn số luồng Ollama theo vCPU được cấp. |
 | Chi phí Railway | Gói Hobby $5/tháng, đã gồm $5 tài nguyên; RAM **$10/GB/tháng**, CPU **$20/vCPU/tháng**, tính theo mức dùng thực tế ([Railway Pricing](https://docs.railway.com/pricing/plans)) | qwen3:4b khi đang nạp chiếm khoảng 4–5 GB RAM. Để mô hình nạp liên tục có thể tốn vài chục USD/tháng; để nó tự giải phóng khi rảnh (`LLM_KEEP_ALIVE=5m`) thì rẻ hơn nhưng câu hỏi đầu sau khi rảnh chậm hơn. Xem mục Usage trên Railway sau vài ngày. |
 | Volume | Mỗi service một volume; service có volume chỉ chạy **một bản** và mất kết nối vài giây mỗi lần deploy lại; Hobby mặc định 5 GB, tăng được ([Railway Volumes](https://docs.railway.com/volumes/reference)) | Không bật nhiều replica cho `api`. Hai model chiếm khoảng 3 GB trên volume của `ollama`. |
 | Dữ liệu | Bản deploy bắt đầu với dữ liệu trống | Tạo lại tài khoản admin và tải lại 12 tài liệu Kho tri thức ở bước 6. Dữ liệu trên máy bạn không tự chuyển lên. |
@@ -185,7 +185,7 @@ Push lên `main` thì Vercel và Railway tự deploy lại. Service `api` mất 
 | Mọi trang báo lỗi, API trả `403 Forbidden` | `ORIGIN_SECRET` trên Vercel và Railway khác nhau, hoặc Vercel chưa deploy lại sau khi đặt biến | Đặt lại cho khớp, deploy lại Vercel |
 | Đăng nhập xong vẫn bị đăng xuất | Mở domain Railway thay vì domain Vercel | Chỉ dùng domain Vercel |
 | `503 Ollama chưa sẵn sàng` | Model đang tải, hoặc `OLLAMA_HOST` sai, hoặc service `ollama` thiếu RAM | Xem log service `ollama`; kiểm tra tên service là `ollama` |
-| Thỉnh thoảng lỗi `ROUTER_EXTERNAL_TARGET_ERROR` khi hỏi AI | Câu trả lời mất hơn 120 giây | Tăng CPU cho service `ollama`; đặt `LLM_KEEP_ALIVE=30m` để tránh nạp lại mô hình; câu trả lời vẫn được lưu và hiện sau |
+| `api` không gọi được Ollama, AI trả lời "chưa tìm thấy" ngay và seed không lập chỉ mục | Tên nội bộ của service Ollama khác `ollama` (xem Settings → Private Networking, ví dụ `dacnrag.railway.internal`), hoặc service `ollama` có biến `OLLAMA_HOST` (ghi đè địa chỉ lắng nghe `[::]`) | Đặt `OLLAMA_HOST=http://<tên nội bộ>:11434` ở `api`; service `ollama` chỉ giữ `LLM_MODEL` và `EMBEDDING_MODEL` |
 | Inbox/chat chỉ cập nhật sau vài giây, không tức thì | Proxy chặn hoặc đệm stream SSE `/api/v1/events/inbox`, `/api/v1/widget/events` | Không ảnh hưởng chức năng: trang tự quay về polling 3 giây. Kiểm tra trong tab Network rằng request `events` có kiểu `eventsource` và trả 200 |
 | Bot Telegram trả lời hai lần hoặc lỗi 409 | Có hai nơi cùng polling một bot | Tắt Telegram ở máy local |
 

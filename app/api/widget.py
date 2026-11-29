@@ -1,5 +1,6 @@
 import os
 import secrets
+from contextlib import contextmanager
 import time
 from collections import deque
 from threading import BoundedSemaphore, Lock
@@ -19,7 +20,7 @@ from app.services.handoff_service import cancel_waiting, classify_message, waiti
 from app.services.message_service import process_message, simple_reply
 from app.services.ticket_service import complete_tickets
 from app.services.order_service import active_order_access
-from app.services import payment, shop
+from app.services import answer_worker, payment, shop
 from app.services.products import CATEGORY_LABELS, category_counts, product_data, visible
 
 COOKIE = 'rag_widget_session'
@@ -153,6 +154,20 @@ def require_chat_session(request: Request, db: Session = Depends(get_db)):
     return session
 
 
+def session_opener(request):
+    """A context manager giving a fresh database session (honours test overrides of get_db) for background work."""
+    provider = request.app.dependency_overrides.get(get_db, get_db)
+
+    @contextmanager
+    def open_session():
+        generator = provider()
+        try:
+            yield next(generator)
+        finally:
+            generator.close()
+    return open_session
+
+
 def snapshot(db, session, before=None, limit=50):
     conversation = db.get(Conversation, session.conversation_id)
     if conversation is None:
@@ -174,6 +189,7 @@ def snapshot(db, session, before=None, limit=50):
             'message_page': {'limit': limit, 'before': before, 'has_more': has_more,
                              'next_before': messages[0].id if has_more else None},
             'handoff': waiting_info(db, conversation),
+            'answering': answer_worker.answering(conversation.id), 'answer_error': answer_worker.last_error(conversation.id) is not None,
             'order_access': [{'order_id': access.order_id, 'expires_at': min(access.expires_at, session.expires_at)}
                              for access in active_order_access(db, conversation.id)] if conversation.status != 'closed' else [],
             'messages': [{'id': m.id, 'sender_type': m.sender_type, 'content': m.content, 'created_at': m.created_at,
@@ -360,15 +376,26 @@ def send_message(payload: WidgetMessage, request: Request, session: WidgetSessio
     acquired = _answer_slot.acquire(blocking=False) if needs_slot else False
     if needs_slot and not acquired:
         raise HTTPException(429, 'AI đang bận. Tin nhắn chưa được gửi; thử lại hoặc chọn Gặp nhân viên.', headers={'Retry-After': '15'})
+    job = None
+
+    def defer(work):
+        # The answer slot passes to the worker and is released when the answer is stored or fails.
+        nonlocal job
+        job = answer_worker.start(conversation.id, work, session_opener(request), _answer_slot.release if acquired else None)
+
     try:
-        result = process_message(db, conversation, payload.content, str(payload.client_message_id))
-        # Public clients receive their messages and excerpts, never retrieval results or staff ticket notes.
-        db.expunge_all()
-        return {**snapshot(db, require_session(request, db)), 'message_id': result['message_id'], 'duplicate': result.get('duplicate', False),
-                'ai_error': result.get('ai_error')}
+        result = process_message(db, conversation, payload.content, str(payload.client_message_id), defer=defer)
     finally:
-        if acquired:
+        if acquired and job is None:
             _answer_slot.release()
+    # Wait briefly: a fast model answers in this response; a slow one arrives later over the realtime stream.
+    if job is not None and job.done.wait(answer_worker.wait_seconds()):
+        result = {**result, **(job.result or {})}
+    # Public clients receive their messages and excerpts, never retrieval results or staff ticket notes.
+    db.rollback()
+    db.expunge_all()
+    return {**snapshot(db, require_session(request, db)), 'message_id': result['message_id'], 'duplicate': result.get('duplicate', False),
+            'ai_error': result.get('ai_error')}
 
 
 @router.post('/handoff')

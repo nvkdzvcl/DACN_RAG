@@ -389,6 +389,8 @@ export default function Widget() {
         </article>)}
         {busy && pending && !session.messages.some(m => m.client_message_id === pending.client_message_id) && <article className="widgetMessage widgetOwn"><b>Bạn · Đang gửi</b><p>{pending.content}</p></article>}
         {busy && <p className="widgetIntro" role="status">Đang xử lý...</p>}
+        {!busy && session.answering && <p className="widgetIntro widgetTyping" role="status"><Bot size={15} aria-hidden="true" />Trợ lý AI đang trả lời… Câu trả lời sẽ tự hiện khi xong, bạn không cần tải lại trang.</p>}
+        {!busy && !session.answering && session.answer_error && session.messages.at(-1)?.sender_type === 'customer' && <p className="widgetIntro" role="status">Tin nhắn đã được lưu nhưng AI chưa trả lời được. Bạn có thể chọn Gặp nhân viên.</p>}
       </div>
       {!messageBefore && !atLatest && <div className="widgetLatest"><div className="widgetLatestInner">{hasNewMessages ? <span className="widgetLatestBadge" role="status">Có tin mới</span> : <span className="srOnly" role="status">Đang xem tin phía trên</span>}<button type="button" onClick={jumpLatest} aria-label="Về tin mới nhất" title="Về tin mới nhất"><ArrowDown size={20} aria-hidden="true" /></button></div></div>}
       <footer className="widgetFooter">
