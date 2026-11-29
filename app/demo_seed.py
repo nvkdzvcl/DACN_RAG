@@ -23,8 +23,10 @@ from uuid import uuid4
 log = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[1]
 STAFF = (('admin', 'admin', 'Quản trị Demo', 'DEMO_ADMIN_PASSWORD'), ('agent', 'agent', 'Nhân viên Demo', 'DEMO_AGENT_PASSWORD'))
-ORDERS = (('DH-DEMO-0001', 'delivered', 'VN2026112801', 'bank', 3), ('DH-DEMO-0002', 'shipping', 'VN2026112802', 'cod', 1),
-          ('DH-DEMO-0003', 'processing', None, 'cod', 0))
+# IDs follow the order pattern the chat recognises (DH + letters/digits), so "Kiểm tra đơn hàng #DHDEMO0002" works.
+ORDERS = (('DHDEMO0001', 'delivered', 'VN2026112801', 'bank', 3), ('DHDEMO0002', 'shipping', 'VN2026112802', 'cod', 1),
+          ('DHDEMO0003', 'processing', None, 'cod', 0))
+LEGACY_IDS = {'DH-DEMO-0001': 'DHDEMO0001', 'DH-DEMO-0002': 'DHDEMO0002', 'DH-DEMO-0003': 'DHDEMO0003'}
 
 
 def enabled():
@@ -61,7 +63,15 @@ def seed_products(db):
 
 def seed_orders(db, customer_id):
     """Three orders for the demo customer, so Tra đơn, /orders and the staff list have content."""
-    from app.models.support import Order, Product
+    from sqlalchemy import update
+    from app.models.support import Order, OrderAccess, Product
+    # Seeds before 29/11/2026 used DH-DEMO-000N, which the chat cannot read as an order ID: rename them.
+    for old, new in LEGACY_IDS.items():
+        # Orders with access codes are left alone (foreign keys); demo orders normally have none.
+        if (db.get(Order, old) is not None and db.get(Order, new) is None
+                and db.query(OrderAccess).filter_by(order_id=old).first() is None):
+            db.execute(update(Order).where(Order.id == old).values(id=new))
+    db.commit()
     if customer_id is None or db.query(Order).filter_by(customer_id=customer_id).first():
         return 0
     products = db.query(Product).filter(Product.active.is_(True), Product.price.isnot(None)).order_by(Product.name).limit(3).all()
