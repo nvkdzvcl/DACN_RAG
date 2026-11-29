@@ -59,6 +59,18 @@ class DemoSeedTests(unittest.TestCase):
         self.assertEqual(customer_login.status_code, 200, customer_login.text)
         self.assertEqual(len(client.get('/api/v1/widget/orders').json()['orders']), 3)
 
+    def test_old_demo_order_ids_are_renamed_so_the_chat_can_read_them(self):
+        from app.services.order_service import ORDER_PATTERN
+        customer, _, _ = self.seed()
+        with Session(self.engine) as db:
+            db.query(Order).filter_by(id='DHDEMO0002').update({'id': 'DH-DEMO-0002'})
+            db.commit()
+            demo_seed.seed_orders(db, customer)
+            self.assertIsNotNone(db.get(Order, 'DHDEMO0002'))
+            self.assertIsNone(db.get(Order, 'DH-DEMO-0002'))
+        for order_id in ('DHDEMO0001', 'DHDEMO0002', 'DHDEMO0003'):
+            self.assertEqual([m.group() for m in ORDER_PATTERN.finditer(f'Kiểm tra đơn hàng #{order_id}')], [order_id])
+
     def test_accounts_need_their_password_variable_and_seeding_is_opt_in(self):
         with patch.dict(os.environ, {'DEMO_ADMIN_PASSWORD': '', 'DEMO_CUSTOMER_PASSWORD': ''}):
             with Session(self.engine) as db:

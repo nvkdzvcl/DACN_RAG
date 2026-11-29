@@ -3,8 +3,11 @@ import unicodedata
 
 # Strong terms always hand off. Topic terms also name policies customers ask about, so they hand off only
 # when the message is a demand or concerns the customer's own case, not an information question.
-STRONG_TERMS = ("bức xúc", "tệ", "lừa đảo", "gặp nhân viên", "người thật")
-TOPIC_TERMS = ("khiếu nại", "hoàn tiền")
+STRONG_TERMS = ("bức xúc", "tệ", "lừa đảo", "gặp nhân viên", "người thật",
+                # Frustration said in everyday words (29/11/2026); "tức" alone is avoided because "tức là" means "that is".
+                "bực mình", "bực quá", "bực bội", "thất vọng", "tức giận", "tức quá", "phẫn nộ", "ức chế", "quá đáng",
+                "vô trách nhiệm", "làm ăn kiểu gì", "làm ăn như", "không chấp nhận được", "chán quá", "quá chán")
+TOPIC_TERMS = ("khiếu nại", "hoàn tiền", "bồi thường", "đền bù")
 COMPLAINT_TERMS = TOPIC_TERMS + STRONG_TERMS
 STRONG_PATTERN = re.compile(r'(?<!\w)(?:' + '|'.join(map(re.escape, STRONG_TERMS)) + r')(?!\w)')
 TOPIC_PATTERN = re.compile(r'(?<!\w)(?:' + '|'.join(map(re.escape, TOPIC_TERMS)) + r')(?!\w)')

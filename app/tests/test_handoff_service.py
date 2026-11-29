@@ -79,5 +79,16 @@ class HandoffServiceTests(unittest.TestCase):
                 self.assertEqual(classify_message(content), ('negative', True))
 
 
+    def test_everyday_frustration_hands_off_but_lookalike_words_do_not(self):
+        for content in ('Shop làm ăn kiểu gì vậy, giao hàng trễ cả tuần, bực mình quá!', 'Tôi rất thất vọng, hàng lỗi lần thứ hai',
+                        'Giao hàng chậm quá, tôi không chấp nhận được', 'Nhân viên vô trách nhiệm', 'Tôi muốn được bồi thường ngay'):
+            with self.subTest(content=content):
+                self.assertEqual(classify_message(content), ('negative', True))
+        for content in ('Đổi trả tức là được hoàn tiền phải không?', 'Hàng hỏng có được bồi thường không?',
+                        'Chính sách đền bù khi giao trễ thế nào?'):
+            with self.subTest(content=content):
+                self.assertEqual(classify_message(content), ('neutral', False))
+
+
 if __name__ == '__main__':
     unittest.main()
