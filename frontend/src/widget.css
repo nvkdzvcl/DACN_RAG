@@ -169,3 +169,8 @@ body:has(.customerWidget) { background: radial-gradient(circle at 15% 10%, #e0f0
 .widgetEnd+.widgetClose{margin-left:0}
 .widgetClose:hover{background:#504c3f}
 .widgetMessage summary{min-height:24px;padding:3px 0;box-sizing:border-box}
+/* Background AI answer in progress (slow CPU hosting): shown until the reply arrives over realtime. */
+.widgetTyping { display: flex; align-items: center; gap: 6px; }
+.widgetTyping svg { flex: none; animation: widgetTypingPulse 1.4s ease-in-out infinite; }
+@keyframes widgetTypingPulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .widgetTyping svg { animation: none; } }
