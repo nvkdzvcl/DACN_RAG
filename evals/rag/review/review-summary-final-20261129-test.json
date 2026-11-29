@@ -1,0 +1,40 @@
+{
+  "cases": 48,
+  "submitted_rows": 48,
+  "gold_approved_cases": 48,
+  "gold_rejected_case_ids": [],
+  "gold_pending_cases": 0,
+  "provider_error_case_ids": [],
+  "completed_review_cases": 48,
+  "pending_review_case_ids": [],
+  "metrics": {
+    "answer_correct": {
+      "correct": 31,
+      "rated": 31,
+      "rate": 1.0
+    },
+    "all_claims_supported": {
+      "correct": 31,
+      "rated": 31,
+      "rate": 1.0
+    },
+    "citation_entailment_correct": {
+      "correct": 31,
+      "rated": 31,
+      "rate": 1.0
+    },
+    "abstention_correct": {
+      "correct": 16,
+      "rated": 17,
+      "rate": 0.9411764705882353
+    }
+  },
+  "scope": "Only named human ratings with approved gold labels; each metric has its own denominator. Grounded answers use the first three metrics; abstentions use abstention_correct. Provider errors are excluded. Partial or selected reviews do not estimate whole-dataset quality.",
+  "created_at_utc": "2026-11-29T18:07:09.343040+00:00",
+  "sha256": {
+    "E:\\DACN_RAG\\evals\\rag\\runs\\final-20261129-test\\manifest.json": "f25edbab5a3d58383c81f8fcddf6f008ca981ff759489ed83cfe5dc4597a16aa",
+    "E:\\DACN_RAG\\evals\\rag\\runs\\final-20261129-test\\results.jsonl": "f80e51f3e89b6b48ccfa354b211ebf0e98416c4884e4ef391809a216435b5450",
+    "E:\\DACN_RAG\\evals\\rag\\review\\human-review-final-20261129-test.jsonl": "c218f22b23a9ebe16971720ab61f6949c67e8054d620504f37cd9f26e61a3596",
+    "E:\\DACN_RAG\\app\\review_rag.py": "599dc7fd586b7b6b4c42d6b44d9355b298e6344e9fdf4e5d6fd1fd0f1abb5784"
+  }
+}
