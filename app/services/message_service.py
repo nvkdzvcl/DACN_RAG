@@ -10,7 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from app.models.support import Conversation, Message
 from app.services.handoff_service import classify_message, queue_handoff, refresh_handoff_summary
-from app.services.order_service import ORDER_PATTERN, ORDER_STATUS_LABELS, lookup_order
+from app.services.order_service import ORDER_NOT_FOUND, ORDER_PATTERN, lookup_order, order_answer
 from app.services.tool_service import select_order_tool
 from app.services.product_tool import candidates as product_candidates, product_answer, select_product_tool
 from app.rag.answer_service import answer_question, sources_current
@@ -151,11 +151,8 @@ def process_message(db: Session, conversation: Conversation, content: str, exter
                                 logging.getLogger(__name__).exception('Order lookup failed for message %s', message_id)
                                 raise HTTPException(503, 'Không thể tra cứu đơn lúc này. Tin nhắn đã được lưu.') from exc
                             trace['outcome'] = 'found' if order_result['found'] else 'not_found_or_not_owned'
-                            if order_result['found']:
-                                status = ORDER_STATUS_LABELS.get(order_result['status'], order_result['status'])
-                                answer = f"Đơn hàng {order_result['order_id']}: {status}."
-                                if order_result['tracking_code']:
-                                    answer += f" Mã vận đơn: {order_result['tracking_code']}."
+                            # Payment and item come from the order row now; a missing or foreign order gets one fixed text.
+                            answer = order_answer(order_result) if order_result['found'] else ORDER_NOT_FOUND.format(order_id=order_id)
                         if selection['name'] == 'handoff' or not order_result['found']:
                             queue_handoff(db, conversation)
                     db.get(Message, message_id).tool_trace = trace

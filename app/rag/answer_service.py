@@ -9,6 +9,7 @@ Each model call lives here so tests can patch app.rag.answer_service.chat in one
 """
 import json
 import os
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -31,6 +32,16 @@ CLARIFICATION = "Bạn đang hỏi về vấn đề nào và trong trường h�
 # 0.30 was tried: more weak sources made the selector answer ambiguous questions (docs/RAG_RETRIEVAL.md).
 DEFAULT_MIN_SCORE = "0.35"
 CONFLICT = "Tài liệu có quy định mâu thuẫn cho cùng trường hợp. Tôi chưa thể xác nhận quy định áp dụng; bạn vui lòng yêu cầu nhân viên kiểm tra."
+
+
+# "mất" before a time span means "takes" (hoàn tiền mất mấy ngày), but a small model reads "thẻ mất" as "lost
+# card". "thì mất" keeps the customer's verb and only breaks that reading; money ("mất bao nhiêu tiền") is untouched.
+DURATION = re.compile(r"(?<=\w )(?<!bị )(?<!đánh )(?<!làm )(?<!thì )\bmất(?=\s+(?:bao lâu|(?:(?:khoảng|tầm|chừng)\s+)?(?:mấy|bao nhiêu|\d+)\s*"
+                      r"(?:ngày|giờ|tiếng|tuần|tháng|phút|năm)))", re.IGNORECASE)
+
+
+def plain_duration(text):
+    return DURATION.sub(lambda m: "thì " + m.group(0), text)
 
 
 class StandaloneQuestion(BaseModel):
@@ -138,6 +149,7 @@ def answer_question(query, top_k=5, history=None, db=None):
         with SessionLocal() as session:
             return answer_question(query, top_k, history, session)
     history = clean_history(history)
+    query = plain_duration(query)
     # History resolves follow-up subjects; it is never evidence for policy facts.
     question, queries = standalone_question(query, history)
     results = retrieve(queries, top_k, db)

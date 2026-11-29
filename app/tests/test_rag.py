@@ -877,5 +877,21 @@ class RagTests(unittest.TestCase):
             self.assertFalse(answer_question('Invent a discount', db=db)['grounded'])
 
 
+
+class DurationWordingTests(unittest.TestCase):
+    def test_takes_time_reading_is_kept_and_lost_reading_is_left_alone(self):
+        from app.rag.answer_service import plain_duration
+        cases = {'Hoàn tiền về thẻ mất mấy ngày?': 'Hoàn tiền về thẻ thì mất mấy ngày?',
+                 'Giao hàng mất bao lâu': 'Giao hàng thì mất bao lâu',
+                 'sửa mất khoảng 2 tuần à': 'sửa thì mất khoảng 2 tuần à',
+                 'đổi máy mất bao nhiêu tiền': 'đổi máy mất bao nhiêu tiền',
+                 'Thẻ bị mất thì sao?': 'Thẻ bị mất thì sao?',
+                 'bị mất bao lâu thì báo': 'bị mất bao lâu thì báo',
+                 'Mất mấy ngày?': 'Mất mấy ngày?',
+                 'giao thì mất 3 ngày': 'giao thì mất 3 ngày',
+                 'Đổi trả có mất phí không?': 'Đổi trả có mất phí không?'}
+        for question, expected in cases.items():
+            self.assertEqual(plain_duration(question), expected, question)
+
 if __name__ == '__main__':
     unittest.main()

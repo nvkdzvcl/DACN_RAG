@@ -16,9 +16,10 @@ from sqlalchemy.orm import Session
 from app.api.widget import snapshot
 from app.api.inbox import conversation_detail
 from app.db.migrations import migrate
-from app.models.support import Conversation, Customer, Message, Order, Ticket, WidgetSession
+from app.models.support import Conversation, Customer, Message, Order, Product, Ticket, WidgetSession
 from app.rag.ollama import ProviderError
 from app.services.message_service import process_message
+from app.services.order_service import ORDER_NOT_FOUND
 from app.services.tool_service import select_order_tool
 
 LOOKUP = {'name': 'lookup_order', 'arguments': {'order_id': 'DH12345'}}
@@ -74,7 +75,7 @@ class ToolTests(unittest.TestCase):
             self.assertEqual(transport.call_count, 1)
         with Session(self.engine) as db:
             ai = db.query(Message).filter_by(sender_type='ai').one()
-            self.assertEqual(ai.content, 'Đơn hàng DH12345: Đã gửi hàng. Mã vận đơn: PRIVATE-TRACK.')
+            self.assertEqual(ai.content, 'Đơn hàng DH12345: Đã gửi hàng.\nMã vận đơn: PRIVATE-TRACK.')
             trace = db.query(Message).filter_by(sender_type='customer').one().tool_trace
             self.assertEqual(trace['outcome'], 'found')
             self.assertNotIn('PRIVATE-TRACK', str(trace))
@@ -84,6 +85,7 @@ class ToolTests(unittest.TestCase):
             self.assertNotIn('tool_trace', str(public))
 
     def test_denied_missing_and_changed_owner_never_disclose_order(self):
+        replies = set()
         for customer in ['other', 'missing']:
             with self.subTest(customer=customer), Session(self.engine) as db:
                 db.get(Conversation, 'chat').status = 'open'
@@ -96,10 +98,15 @@ class ToolTests(unittest.TestCase):
                 result = self.process()
             self.assertEqual(result['status'], 'handoff_requested')
             self.assertFalse(result['order_lookup']['found'])
-            self.assertIsNone(result['ai_message_id'])
+            self.assertEqual(set(result['order_lookup']), {'found', 'reason'})
+            with Session(self.engine) as db:
+                replies.add(db.get(Message, result['ai_message_id']).content)
+        # One fixed text for both cases: the customer learns nothing about whether the order exists.
+        self.assertEqual(replies, {ORDER_NOT_FOUND.format(order_id='DH12345')})
+        self.assertNotIn('PRIVATE-TRACK', replies.pop())
         with Session(self.engine) as db:
             self.assertEqual(db.query(Ticket).count(), 1)
-            self.assertEqual(db.query(Message).filter_by(sender_type='ai').count(), 0)
+            self.assertEqual(db.query(Message).filter_by(sender_type='ai').count(), 2)
 
     def test_no_call_falls_back_and_ambiguity_or_rules_skip_model(self):
         with patch('app.services.tool_service.chat', return_value=completion(LOOKUP | {'name': 'rag'})), patch(
@@ -162,7 +169,8 @@ class ToolTests(unittest.TestCase):
             result = self.process('Đơn đó đang ở đâu?')
         self.assertEqual(result['status'], 'handoff_requested')
         self.assertFalse(result['order_lookup']['found'])
-        self.assertIsNone(result['ai_message_id'])
+        with Session(self.engine) as db:
+            self.assertEqual(db.get(Message, result['ai_message_id']).content, ORDER_NOT_FOUND.format(order_id='DH12345'))
 
     def test_order_followup_does_not_guess_between_customer_codes(self):
         with Session(self.engine) as db:
@@ -238,12 +246,42 @@ class ToolTests(unittest.TestCase):
                 finally:
                     release.set()
                 result = pending.result(5)
-                self.assertIsNone(result['ai_message_id'])
                 self.assertNotIn('PRIVATE-TRACK', str(result))
                 with Session(self.engine) as db:
+                    if action == 'owner_change':  # ownership is checked at answer time: the fixed not-found reply
+                        self.assertEqual(db.get(Message, result['ai_message_id']).content,
+                                         ORDER_NOT_FOUND.format(order_id='DH12345'))
+                    else:
+                        self.assertIsNone(result['ai_message_id'])
                     trace = db.get(Message, result['message_id']).tool_trace
                     self.assertEqual(trace['status'], 'executed' if action == 'owner_change' else 'skipped')
 
+
+    def test_order_reply_states_payment_and_item_from_the_order_row(self):
+        with Session(self.engine) as db:
+            db.add(Product(id='ip16', name='iPhone 16 128GB', category='phone', price=19_990_000, stock=3))
+            db.flush()
+            order = db.get(Order, 'DH12345')
+            order.status, order.tracking_code, order.product_id, order.quantity = 'processing', None, 'ip16', 2
+            order.amount, order.pay_amount, order.payment_method = 39_980_000, 3_998, 'bank'
+            db.commit()
+        cases = [('processing', 'bank', 'Thanh toán: chờ chuyển khoản 3.998₫ qua mã VietQR'),
+                 ('paid', 'bank', 'Thanh toán: đã thanh toán.'),
+                 ('processing', 'cod', 'Thanh toán: khi nhận hàng (COD).'),
+                 ('delivered', 'cod', 'Thanh toán: đã trả khi nhận hàng.')]
+        for status, method, expected in cases:
+            with self.subTest(status=status, method=method), Session(self.engine) as db:
+                db.get(Conversation, 'chat').status = 'open'
+                order = db.get(Order, 'DH12345')
+                order.status, order.payment_method = status, method
+                db.commit()
+            with patch('app.services.tool_service.chat', return_value=completion()):
+                result = self.process('Đơn DH12345 đã thanh toán chưa?')
+            with Session(self.engine) as db:
+                answer = db.get(Message, result['ai_message_id']).content
+            self.assertIn(expected, answer)
+            self.assertIn('Sản phẩm: iPhone 16 128GB × 2 — 39.980.000₫.', answer)
+            self.assertEqual(result['order_lookup']['payment'], {'bank': 'awaiting' if status == 'processing' else 'paid'}.get(method, 'cod'))
 
 if __name__ == '__main__':
     unittest.main()

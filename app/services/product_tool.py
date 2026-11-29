@@ -12,7 +12,7 @@ import unicodedata
 
 from app.models.support import Product
 from app.rag.ollama import ProviderError, chat
-from app.services.products import price_text, visible
+from app.services.products import CATEGORY_LABELS, category_counts, price_text, visible
 
 MAX_CANDIDATES = 8
 # Words shared by many product names; on their own they do not identify a product.
@@ -29,6 +29,12 @@ CATEGORY_WORDS = {
     'watch': ('dong ho', 'smartwatch'),
     'accessory': ('phu kien', 'tai nghe', 'cu sac', 'cap sac', 'op lung', 'sac du phong'),
 }
+# "Shop bán những gì", "có những loại sản phẩm nào": the customer asks what the shop sells, not about one product.
+# Matched on folded text; the selector still sends policy questions ("sản phẩm nào được đổi trả") to RAG.
+CATALOGUE = re.compile(r'\bdanh muc\b|\b(?:ban|kinh doanh)(?: nhung)? gi\b'
+                       r'|\b(?:nhung|cac|loai|mat hang|san pham|nhom hang)(?: (?:loai|mat hang|san pham|hang|nhom hang))* (?:nao|gi)\b')
+CATALOGUE_ID = 'catalogue'
+CATALOGUE_CANDIDATE = {'id': CATALOGUE_ID, 'name': 'Danh mục chung: các loại hàng cửa hàng đang bán'}
 
 PROMPT = (
     'Chọn đúng một hành động cho tin nhắn của khách và trả JSON theo schema. '
@@ -36,6 +42,7 @@ PROMPT = (
     'product_info: khách hỏi giá, còn hàng hay không, số lượng tồn, cửa hàng có bán không, có những mẫu nào, '
     'link hoặc thông tin chung của sản phẩm. product_ids là các sản phẩm khách đang nói tới; '
     'khách hỏi chung cả nhóm hoặc chưa rõ mẫu nào thì chọn tất cả sản phẩm phù hợp. '
+    f'Ứng viên id "{CATALOGUE_ID}" là danh mục chung: chọn product_info khi khách hỏi cửa hàng bán những loại hàng gì. '
     'rag: khách hỏi chính sách hoặc thủ tục (bảo hành, đổi trả, trả góp, giao hàng, thanh toán, khiếu nại), '
     'kể cả khi có nhắc tên sản phẩm; khi đó product_ids=[]. '
     'Nếu khách vừa hỏi giá vừa hỏi chính sách, chọn rag. '
@@ -84,6 +91,8 @@ def candidates(db, content):
         phrase = phrase.replace(' so dien thoai ', ' ')  # "số điện thoại của shop" is not a phone question
         category = next((c for c, keys in CATEGORY_WORDS.items() if any(f' {k} ' in phrase for k in keys)), None)
         found = visible(db, category) if category else []
+        if not found and CATALOGUE.search(phrase):
+            return [CATALOGUE_CANDIDATE]
     return [{'id': product.id, 'name': product.name} for product in found[:MAX_CANDIDATES]]
 
 
@@ -118,8 +127,21 @@ def stock_text(product):
     return f'Còn {product.stock}' if product.stock > 0 else 'Hết hàng'
 
 
+def catalogue_answer(db):
+    """What the shop sells now: categories with their number of active products."""
+    counts = category_counts(db)
+    if not counts:
+        return 'Hiện cửa hàng chưa có sản phẩm nào đang bán.', 0
+    lines = [f'• {CATEGORY_LABELS[category]}: {count} sản phẩm' for category, count in counts]
+    return ('Cửa hàng đang bán các nhóm hàng:\n' + '\n'.join(lines) +
+            '\nBạn xem giá và đặt mua ở mục Sản phẩm trên website hoặc lệnh /products trên Telegram; '
+            'hỏi tên một mẫu (ví dụ "iPhone 16 giá bao nhiêu") để xem giá và tồn kho.'), sum(c for _, c in counts)
+
+
 def product_answer(db, product_ids):
     """Fixed-template answer from the current catalogue; hidden or deleted products are left out."""
+    if CATALOGUE_ID in product_ids:
+        return catalogue_answer(db)
     products = [p for p in (db.get(Product, i) for i in product_ids) if p is not None and p.active]
     if not products:
         return 'Hiện cửa hàng không còn bán sản phẩm này. Bạn có thể xem danh mục ở mục Sản phẩm.', 0
