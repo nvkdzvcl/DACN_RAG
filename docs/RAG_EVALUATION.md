@@ -288,3 +288,19 @@ CLI python -m app.review_rag tổng hợp phiếu người duyệt vào JSON m�
 - [review-semantics-v2-dev](../evals/rag/runs/review-semantics-v2-dev/summary.json): số đo, snapshot, completion và phiếu chấm.
 - [review-semantics-v3-dev](../evals/rag/runs/review-semantics-v3-dev/summary.json): số đo, snapshot, completion và phiếu chấm.
 - [review-flags-first-dev](../evals/rag/runs/review-flags-first-dev/summary.json): số đo, snapshot, completion và phiếu chấm.
+
+## Chạy nghiệm thu và duyệt của người (29–30/11/2026)
+
+Ngày 29/11/2026 chạy lại cả hai tập trên commit 0c035e0 (qwen3:4b, embeddinggemma:300m, mã RAG đang dùng trong ứng dụng), không lỗi provider. Ngày 30/11/2026 thành viên Nguyễn Văn Khanh duyệt đủ 72 ca trên phiếu [phieu-duyet-rag.html](../evals/rag/review/phieu-duyet-rag.html): mỗi ca hiện câu hỏi, lịch sử, đáp án kỳ vọng kèm trích dẫn, câu trả lời của hệ thống và toàn bộ corpus của tập. Phiếu xuất ra được tổng hợp bằng python -m app.review_rag.
+
+| Tập | Tự động: quyết định đúng | Recall@1/@5 | Độ chính xác/độ phủ trích dẫn | Nhãn được duyệt | Người chấm: trả lời đúng, đủ nguồn, trích dẫn đúng | Người chấm: từ chối đúng | p50/p95 giây |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| final-20261129-dev | 24/24 | 0.94/1.00 | 0.94/1.00 | 24/24 | 15/15 | 9/9 | 3.79/5.82 |
+| final-20261129-test | 47/48 | 0.92/1.00 | 0.91/0.97 | 48/48 | 31/31 | 16/17 | 3.99/5.98 |
+
+Ca sai duy nhất là test-026 (hỏi nối tiếp "Chủ nhật có nhận không?" sau "Tôi muốn đặt giao hỏa tốc quận 1."). Câu hỏi độc lập được viết lại đúng và truy hồi đúng đoạn ở vị trí đầu; bước chọn bằng chứng từ chối vì nguồn chỉ ghi "từ thứ Hai đến thứ Bảy", không nhắc Chủ nhật. Từ chối sai theo hướng an toàn, không bịa thông tin.
+
+Giới hạn: một người duyệt là thành viên nhóm nên chưa đo đồng thuận; tập test đã được xem trong lúc phát triển nên là regression, không phải tập mù; corpus là chính sách mẫu, không thay dữ liệu cửa hàng thật.
+
+- [final-20261129-dev](../evals/rag/runs/final-20261129-dev/summary.json) và [final-20261129-test](../evals/rag/runs/final-20261129-test/summary.json): số đo, manifest, snapshot mã và completion.
+- [Phiếu và tổng hợp duyệt](../evals/rag/review/): human-review-final-20261129-{dev,test}.jsonl, review-summary-final-20261129-{dev,test}.json, trang duyệt và script dựng trang (build_review_page.py).

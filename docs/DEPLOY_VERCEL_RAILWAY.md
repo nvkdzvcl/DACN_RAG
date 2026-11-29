@@ -32,6 +32,7 @@ Vì sao làm như vậy:
 | Chi phí Railway | Gói Hobby $5/tháng, đã gồm $5 tài nguyên; RAM **$10/GB/tháng**, CPU **$20/vCPU/tháng**, tính theo mức dùng thực tế ([Railway Pricing](https://docs.railway.com/pricing/plans)) | qwen3:4b khi đang nạp chiếm khoảng 4–5 GB RAM. Để mô hình nạp liên tục có thể tốn vài chục USD/tháng; để nó tự giải phóng khi rảnh (`LLM_KEEP_ALIVE=5m`) thì rẻ hơn nhưng câu hỏi đầu sau khi rảnh chậm hơn. Xem mục Usage trên Railway sau vài ngày. |
 | Volume | Mỗi service một volume; service có volume chỉ chạy **một bản** và mất kết nối vài giây mỗi lần deploy lại; Hobby mặc định 5 GB, tăng được ([Railway Volumes](https://docs.railway.com/volumes/reference)) | Không bật nhiều replica cho `api`. Hai model chiếm khoảng 3 GB trên volume của `ollama`. |
 | Dữ liệu | Bản deploy bắt đầu với dữ liệu trống | Tạo lại tài khoản admin và tải lại 12 tài liệu Kho tri thức ở bước 6. Dữ liệu trên máy bạn không tự chuyển lên. |
+| Email | Gói Free/Trial/Hobby của Railway **chặn SMTP ra ngoài**, chỉ Pro trở lên được dùng ([Railway Outbound Networking](https://docs.railway.com/reference/outbound-networking)) | Trên Hobby, `email-status` vẫn báo đã cấu hình nhưng thư mã 6 số và thư đặt lại mật khẩu không tới. Nâng Pro rồi deploy lại `api`, hoặc gửi thư qua API HTTPS (cần sửa code). Máy local gửi bình thường. |
 | Telegram | Một bot chỉ được một nơi polling | Khi bật Telegram trên Railway, tắt Telegram ở backend trên máy (`TELEGRAM_ENABLED=false`). |
 
 ## Bước 1. Chuẩn bị
@@ -172,7 +173,7 @@ Làm trên domain Vercel, cả máy tính và điện thoại:
   1. Tắt Telegram ở backend trên máy trước (`TELEGRAM_ENABLED=false` trong `.env`, khởi động lại).
   2. Trên Railway `api` đặt `TELEGRAM_ENABLED=true` và `TELEGRAM_BOT_TOKEN=<token>`, deploy lại.
   3. Gửi `/start` cho bot. Lần đầu bot nhận lại các tin chưa xử lý (nếu có).
-- **Email (SMTP):** đặt `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY` (`starttls` hoặc `ssl`), `SMTP_FROM`, `SMTP_USERNAME`, `SMTP_PASSWORD` trên Railway `api`. Không đặt thông tin này ở Vercel.
+- **Email (SMTP):** đặt `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY` (`starttls` hoặc `ssl`), `SMTP_FROM`, `SMTP_USERNAME`, `SMTP_PASSWORD` trên Railway `api`. Không đặt thông tin này ở Vercel. Chỉ gửi được khi Railway ở gói Pro trở lên (xem bảng "Cần biết trước").
 
 ## Cập nhật phiên bản
 
@@ -187,6 +188,8 @@ Push lên `main` thì Vercel và Railway tự deploy lại. Service `api` mất 
 | `503 Ollama chưa sẵn sàng` | Model đang tải, hoặc `OLLAMA_HOST` sai, hoặc service `ollama` thiếu RAM | Xem log service `ollama`; kiểm tra tên service là `ollama` |
 | `api` không gọi được Ollama, AI trả lời "chưa tìm thấy" ngay và seed không lập chỉ mục | Tên nội bộ của service Ollama khác `ollama` (xem Settings → Private Networking, ví dụ `dacnrag.railway.internal`), hoặc service `ollama` có biến `OLLAMA_HOST` (ghi đè địa chỉ lắng nghe `[::]`) | Đặt `OLLAMA_HOST=http://<tên nội bộ>:11434` ở `api`; service `ollama` chỉ giữ `LLM_MODEL` và `EMBEDDING_MODEL` |
 | Inbox/chat chỉ cập nhật sau vài giây, không tức thì | Proxy chặn hoặc đệm stream SSE `/api/v1/events/inbox`, `/api/v1/widget/events` | Không ảnh hưởng chức năng: trang tự quay về polling 3 giây. Kiểm tra trong tab Network rằng request `events` có kiểu `eventsource` và trả 200 |
+| Đăng ký không nhận được mã 6 số dù `email-status` trả `configured: true` | Railway Hobby chặn SMTP; log `api` có "Customer email delivery failed" | Nâng gói Pro rồi deploy lại `api`, hoặc thử trên máy local |
+| Telegram/web chỉ có nút "Thanh toán khi nhận hàng" | Database trên Railway chưa có tài khoản nhận tiền | Admin nhập ở **Cài đặt → Thanh toán chuyển khoản (VietQR)** (bước 6) |
 | Bot Telegram trả lời hai lần hoặc lỗi 409 | Có hai nơi cùng polling một bot | Tắt Telegram ở máy local |
 
 ## Giới hạn
