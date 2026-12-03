@@ -15,3 +15,5 @@ File thử nghiệm: `docs/demo/chinh-sach-binh-giu-nhiet-BT20.pdf` (và bản `
 Gợi ý quay video: (1) admin tải PDF → (2a) khách hỏi, mở nguồn → (2b) hỏi ngoài phạm vi → (3) tra đơn, mở Nhật ký công cụ bên nhân viên → (4) nhắn bức xúc, nhân viên tiếp nhận và trả lời realtime → kết thúc bằng Telegram `/start` để nêu kênh thứ hai. Trên Railway (CPU) mỗi câu trả lời mất 1–2 phút và hiện "Trợ lý AI đang trả lời…"; quay video bằng máy có GPU để mạch lạc.
 
 Script kiểm chứng tự động trên server thử nghiệm: `.claude/requirements-check.py` (không nằm trong repo); test tương ứng: `app/tests/test_rag.py` (upload/chunk/trích dẫn/từ chối), `test_tools.py` (lookup_order và quyền), `test_handoff_service.py` (phân loại bức xúc), `test_widget.py` (chuyển nhân viên và tóm tắt).
+
+Buổi chấm trực tiếp (10–15 phút, không PowerPoint, mở sẵn tab theo vai trò và CSDL/Log): xem [KICH_BAN_BAO_VE.md](KICH_BAN_BAO_VE.md).
