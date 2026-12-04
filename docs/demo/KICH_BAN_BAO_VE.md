@@ -1,5 +1,7 @@
 # Kịch bản bảo vệ trực tiếp: Đề tài 07 (Agentic RAG Helpdesk)
 
+Lời thoại từng phần (ai nói gì, lúc nào): [LOI_THOAI_BAO_VE.md](LOI_THOAI_BAO_VE.md).
+
 Thầy chấm khoảng 21 nhóm trong 4 giờ 30 phút, mỗi nhóm khoảng 10–15 phút. Buổi chấm không dùng PowerPoint: mở sẵn tab trình duyệt theo vai trò và màn hình CSDL/Log trước khi lên. Nhóm chỉ trình diễn đúng 3 bước của đề. Kịch bản này dựa trên bản kiểm chứng ngày 29/11/2026 trong [KICH_BAN_DEMO.md](KICH_BAN_DEMO.md).
 
 ## Chạy ở đâu
