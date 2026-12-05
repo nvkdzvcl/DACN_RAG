@@ -12,7 +12,7 @@ from app.services import payment
 from app.services.shop import awaiting_payment
 from app.services.handoff_service import waiting_info
 from app.services.order_service import ORDER_STATUS_LABELS
-from app.services.products import CATEGORY_LABELS, category_counts, price_text, visible
+from app.services.products import CATEGORY_LABELS, category_counts, customer_description, price_text, visible
 from app.services.telegram_link import linked_account, masked
 
 VN = timezone(timedelta(hours=7))
@@ -110,8 +110,8 @@ def product_reply(db, product_id):
     if product is None or not product.active:
         return 'Sản phẩm này không còn bán.', keyboard([[('⬅️ Quay lại danh mục', 'cmd:/products')]])
     lines = [f'📦 {product.name}', '', f'💰 Giá: {price_text(product.price)}', f'🎁 Tồn kho: {stock_text(product)}']
-    if product.description:
-        lines.append(f'📝 {product.description}')
+    if customer_description(product):
+        lines.append(f'📝 {customer_description(product)}')
     if product.url:
         lines.append(f'🔗 {product.url}')
     rows = [[('🛒 Mua ngay', f'buy:{product.id}')]] if product.stock > 0 and product.price is not None else []
@@ -219,18 +219,41 @@ def order_line(order, names):
     return f'• {order.id}{item} · {status}' + (f' · Vận đơn {order.tracking_code}' if order.tracking_code else '')
 
 
+def duration_text(minutes):
+    """Whole minutes in the largest sensible unit, as the widget shows them: 45 phút, 2 giờ 5 phút, 5 ngày 17 giờ."""
+    if minutes < 60:
+        return f'{minutes} phút'
+    if minutes < 24 * 60:
+        hours, rest = divmod(minutes, 60)
+        return f'{hours} giờ {rest} phút' if rest else f'{hours} giờ'
+    days, rest = divmod(minutes, 24 * 60)
+    return f'{days} ngày {rest // 60} giờ' if rest // 60 else f'{days} ngày'
+
+
+def due_text(due, now):
+    """HH:MM for a deadline today (Vietnam time), HH:MM dd/mm otherwise."""
+    local, today = due.astimezone(VN), now.astimezone(VN)
+    return f'{local:%H:%M}' if local.date() == today.date() else f'{local:%H:%M %d/%m}'
+
+
 def status_reply(db, peer):
     conversation = db.get(Conversation, peer.conversation_id) if peer.conversation_id else None
     status = conversation.status if conversation else None
     if status == 'handoff_requested':
         info = waiting_info(db, conversation) or {}
         requested = info.get('requested_at')
+        now = datetime.now(timezone.utc)
         waited = ''
         if requested:
             requested = requested if requested.tzinfo else requested.replace(tzinfo=timezone.utc)
-            waited = f' · đã chờ {max(1, round((datetime.now(timezone.utc) - requested).total_seconds() / 60))} phút'
+            waited = f' · đã chờ {duration_text(max(1, round((now - requested).total_seconds() / 60)))}'
         due = info.get('due_at')
-        deadline = f' · nhân viên phản hồi trước {datetime.fromisoformat(due).astimezone(VN):%H:%M}' if due else ''
+        deadline = ''
+        if due:
+            due = datetime.fromisoformat(due)
+            due = due if due.tzinfo else due.replace(tzinfo=timezone.utc)
+            deadline = (f' · đã quá thời gian phản hồi dự kiến ({due_text(due, now)}), nhân viên sẽ phản hồi sớm nhất có thể' if due < now
+                        else f' · nhân viên phản hồi trước {due_text(due, now)}')
         return f'⏳ Đang chờ nhân viên{waited}{deadline}. Gửi /cancel để hủy và hỏi trợ lý AI.', None
     if status == 'assigned':
         return '👩‍💼 Nhân viên đang hỗ trợ bạn. Trợ lý AI tạm dừng; cứ nhắn tiếp cho nhân viên.', None

@@ -17,7 +17,7 @@ export const channelNames = { website: 'Website', telegram: 'Telegram' };
 const TIME_ZONE = 'Asia/Ho_Chi_Minh';
 const partsFormat = new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-function parse(value) {
+export function parse(value) {
   if (!value) return null;
   // API timestamps without an offset are UTC.
   const date = value instanceof Date ? value : new Date(typeof value === 'string' && !/[zZ]$|[+-]\d{2}:\d{2}$/.test(value) ? `${value}Z` : value);
@@ -54,13 +54,26 @@ export function formatDay(isoDay) {
   return match ? `${match[3]}/${match[2]}` : isoDay;
 }
 
-/** A duration given in minutes, in the largest sensible unit. */
+/** A duration given in minutes, in the largest sensible unit (giây, phút, giờ, ngày). */
 export function formatMinutes(minutes) {
   if (minutes == null) return '';
   if (minutes < 1) return `${Math.round(minutes * 60)} giây`;
   if (minutes < 60) return `${minutes.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} phút`;
-  const hours = Math.floor(minutes / 60), rest = Math.round(minutes % 60);
-  return rest ? `${hours} giờ ${rest} phút` : `${hours} giờ`;
+  const whole = Math.round(minutes);
+  if (whole < 24 * 60) {
+    const hours = Math.floor(whole / 60), rest = whole % 60;
+    return rest ? `${hours} giờ ${rest} phút` : `${hours} giờ`;
+  }
+  const days = Math.floor(whole / (24 * 60)), hours = Math.floor((whole % (24 * 60)) / 60);
+  return hours ? `${days} ngày ${hours} giờ` : `${days} ngày`;
+}
+
+/** A deadline: HH:mm when it falls today, HH:mm dd/mm otherwise, so an old deadline never reads as today's. */
+export function formatDue(value) {
+  const p = parts(value), today = parts(new Date());
+  if (!p) return '';
+  const time = `${p.hour}:${p.minute}`;
+  return p.day === today.day && p.month === today.month && p.year === today.year ? time : `${time} ${p.day}/${p.month}`;
 }
 
 /** Generated IDs are long UUIDs; lists show the first 8 characters and keep the full value in a tooltip. */

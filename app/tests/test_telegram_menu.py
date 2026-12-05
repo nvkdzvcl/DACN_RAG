@@ -2,6 +2,7 @@
 import tempfile
 import time
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -15,6 +16,7 @@ from app.db.session import get_db
 from app.main import app
 from app.models.support import (AuthSession, Conversation, ConversationEvent, Message, Product, TelegramDelivery,
                                 TelegramPeer, Ticket, User)
+from app.services.telegram_commands import due_text, duration_text
 from app.telegram import persist_updates, process_next, send_outgoing
 
 
@@ -180,6 +182,15 @@ class TelegramMenuTests(unittest.TestCase):
         self.assertEqual(listing['total'], 1)
         self.assertEqual(agent.get('/api/v1/workspace/products', params={'category': 'car'}).status_code, 422)
 
+
+
+class WaitTextTests(unittest.TestCase):
+    def test_long_waits_read_in_days_and_old_deadlines_carry_their_date(self):
+        self.assertEqual([duration_text(m) for m in (1, 59, 60, 125, 24 * 60, 8234)],
+                         ['1 phút', '59 phút', '1 giờ', '2 giờ 5 phút', '1 ngày', '5 ngày 17 giờ'])
+        now = datetime(2026, 12, 5, 3, 0, tzinfo=timezone.utc)  # 10:00 in Vietnam
+        self.assertEqual(due_text(datetime(2026, 12, 5, 7, 30, tzinfo=timezone.utc), now), '14:30')
+        self.assertEqual(due_text(datetime(2026, 11, 29, 7, 30, tzinfo=timezone.utc), now), '14:30 29/11')
 
 if __name__ == '__main__':
     unittest.main()

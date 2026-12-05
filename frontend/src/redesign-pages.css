@@ -71,6 +71,8 @@
 :root .authPage.authPage .themeToggle { background: var(--rd-surface); border-color: var(--rd-line-strong); color: var(--rd-ink-2); }
 /* The story panel shows the brand on wide screens; the form keeps its own brand only when the story is hidden. */
 @media (min-width: 961px) { :root .authPage.authPage .authFormBrand { display: none; } }
+/* Phones and tablets go straight to the form; the small brand above it replaces the story panel. */
+@media (max-width: 960px) { :root .authPage.authPage .authStory { display: none; } }
 :root .authPage.authPage .authFormBrand > span { width: 40px; height: 40px; border-radius: 10px; background: var(--rd-accent); color: #fff; }
 :root .authPage.authPage .authFormBrand b { font-size: 18px; color: var(--rd-ink); }
 :root .authPage.authPage .authFormBrand small { color: var(--rd-muted); }
@@ -323,6 +325,9 @@
 .checkoutDialog label { display: grid; gap: 6px; font-weight: 600; font-size: 14px; }
 .checkoutDialog input { min-height: 42px; padding: 0 12px; border: 1px solid var(--rd-line-strong); border-radius: 8px; background: var(--rd-surface); color: var(--rd-ink); font: inherit; }
 .checkoutTotal { margin: 0; color: var(--rd-ink-2); }
+/* On short screens the form scrolls; the submit button stays pinned to the dialog's bottom edge. */
+.checkoutActions { position: sticky; bottom: -20px; z-index: 1; display: grid; gap: 10px; margin: 0 -20px -20px; padding: 12px 20px 20px; border-top: 1px solid var(--rd-line); background: var(--rd-surface); }
+.checkoutActions .widgetError { margin: 0; }
 :is(.checkoutSubmit, .paymentOrders, .orderPay button) { min-height: 42px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--rd-accent); color: #fff; font: inherit; font-weight: 650; cursor: pointer; }
 :is(.checkoutSubmit, .orderPay button):disabled { opacity: .55; cursor: not-allowed; }
 .paymentPanel { display: grid; gap: 12px; }

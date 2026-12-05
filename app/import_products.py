@@ -12,7 +12,6 @@ from pathlib import Path
 from uuid import uuid4
 
 DEFAULT_FILE = Path(__file__).parent / 'demo' / 'products.json'
-DEMO_NOTE = 'Giá minh họa cho bản demo đồ án.'
 
 
 def main(argv=None):
@@ -57,8 +56,6 @@ def load_catalogue(path=DEFAULT_FILE):
     rows = []
     for number, item in enumerate(items, 1):
         try:
-            if Path(path) == DEFAULT_FILE and isinstance(item, dict):
-                item = {'description': DEMO_NOTE, **item}
             rows.append(ProductFields(**item).model_dump())
         except (ValidationError, TypeError) as exc:
             raise ValueError(f'Product {number} is invalid: {exc}') from exc
