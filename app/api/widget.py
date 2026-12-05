@@ -21,7 +21,7 @@ from app.services.message_service import process_message, simple_reply
 from app.services.ticket_service import complete_tickets
 from app.services.order_service import active_order_access
 from app.services import answer_worker, payment, shop
-from app.services.products import CATEGORY_LABELS, category_counts, product_data, visible
+from app.services.products import CATEGORY_LABELS, category_counts, customer_description, product_data, visible
 
 COOKIE = 'rag_widget_session'
 COOKIE_PATH = '/api/v1/widget'
@@ -285,7 +285,8 @@ def catalogue(request: Request, response: Response, db: Session = Depends(get_db
     response.headers['Cache-Control'] = 'no-store'
     items = visible(db)
     return {'categories': [{'id': c, 'label': CATEGORY_LABELS[c].split(' ', 1)[1], 'count': n} for c, n in category_counts(db)],
-            'products': [{key: value for key, value in product_data(p).items() if key not in ('active', 'updated_at')} for p in items]}
+            'products': [{**{key: value for key, value in product_data(p).items() if key not in ('active', 'updated_at')},
+                          'description': customer_description(p)} for p in items]}
 
 
 @router.get('/orders')

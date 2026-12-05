@@ -126,10 +126,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .shell .statusDot{display:inline-block;width:5px;height:5px;border-radius:50%;background:#a5a299;flex:none}
 .shell .status-open{background:#0a524a}.shell .status-handoff_requested{background:#f0a13a}.shell .status-assigned{background:#22a979}
 .shell .chatMeta{display:flex;align-items:center;gap:6px;margin-top:9px;color:#6d6b63;font-size:9px}
-.shell .chatMeta>span{background:#f2f2f1;border-radius:4px;padding:2px 5px}
+.shell .chatMeta>span:not(.slaBadge){background:#f2f2f1;border-radius:4px;padding:2px 5px}
 .shell .chatText i{margin:0;font-size:10px;padding:1px 5px;background:#fff1e7;color:#996132;border-radius:4px}
 .shell .chat time{font-size:10px;margin-left:auto;white-space:nowrap;color:#6d6b63}
-.shell .chat .slaBadge{font-size:9px;padding:2px 5px;margin-top:7px}
+.shell .chat .slaBadge{font-size:9px;padding:2px 5px;margin-top:0}
 .shell .inboxPages{margin:0;padding:9px 16px;gap:5px;align-items:center;border:0;border-top:1px solid var(--line);flex:none;flex-wrap:nowrap}
 .shell .inboxPages span{flex:1;font-size:10px;color:#6d6b63}
 .shell .inboxPages button{flex:none;padding:5px;background:transparent;border:1px solid var(--line)}
@@ -137,7 +137,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .shell .convHead{min-height:77px;padding:15px 22px;gap:10px;background:#fff;border-bottom:1px solid var(--line);flex:none}
 .shell .conversationIdentity{min-width:0}
 .shell .conversationIdentity>b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.shell .conversationIdentity small{display:flex;align-items:center;gap:5px;color:#6d6b63;font-size:10px;margin-top:6px;flex-wrap:wrap}
+.shell .conversationIdentity small{display:flex;align-items:center;gap:5px;color:#6d6b63;font-size:10px;margin-top:6px;white-space:nowrap;min-width:0}
+.shell .conversationIdentity small>svg{flex:none}
+.shell .identityStatus{flex:none}
+.shell .identityChannel{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden}
+/* Phones: the header has room for the status only; the channel is in the customer panel. */
+@media(max-width:760px){.shell .identityChannel{display:none}}
 .shell .conversationActions{margin-left:auto;display:flex;align-items:center;gap:10px}
 .shell .convHead button{margin:0}
 .shell .convHead .acceptButton{display:flex;align-items:center;gap:6px;white-space:nowrap;background:#0e6b61;color:white;border:1px solid #0e6b61;padding:8px 11px;border-radius:6px;font-size:11px}
@@ -225,7 +230,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .shell[data-theme=dark]>aside .nav{color:#c9c6be}
 .shell[data-theme=dark]>aside .nav:hover,.shell[data-theme=dark] .themeToggle:hover,.shell[data-theme=dark] .iconButton:hover:not(:disabled){background:#34312a;color:#e9e7e4}
 .shell[data-theme=dark]>aside .nav.active,.shell[data-theme=dark] .mobileNav button[aria-pressed=true]{background:#112c29;color:#59afa5}
-.shell[data-theme=dark] :is(.mobileNav .themeToggle,.search,.inboxCount,.chatMeta>span,.profileTickets>summary span){background:#1c1b16;border-color:var(--line);color:#c3c0b7}
+.shell[data-theme=dark] :is(.mobileNav .themeToggle,.search,.inboxCount,.chatMeta>span:not(.slaBadge),.profileTickets>summary span){background:#1c1b16;border-color:var(--line);color:#c3c0b7}
 .shell[data-theme=dark] .search input{background:transparent;color:#e9e7e4}
 .shell[data-theme=dark] :is(input,select,textarea){background:#1c1b16;color:#e9e7e4;border-color:#4c4942}
 .shell[data-theme=dark] :is(input,textarea)::placeholder{color:#a5a299}
@@ -287,7 +292,7 @@ body:has(.shell[data-theme=dark]){background:#191814}
 .shell .chatActivity time,.shell .chatText .chatStatus,.shell .chatText .chatPreview{font-size:12px;line-height:1.5}
 .shell .chatText .chatPreview{margin:5px 0;color:#65625a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .shell .chatText .chatMeta{display:flex;align-items:center;flex-wrap:wrap;gap:5px;color:#65625a;margin-top:6px;line-height:1.5}
-.shell .chatText .chatMeta>span:not(.statusDot){background:transparent;padding:0;color:inherit}
+.shell .chatText .chatMeta>span:not(.statusDot):not(.slaBadge){background:transparent;padding:0;color:inherit}
 .shell .chatText .chatMeta>.statusDot{padding:0;margin:0;border-radius:50%;width:6px;height:6px;flex:none}
 .shell .chatText .chatMeta .statusDot{background:#a5a299}
 .shell .chatText .chatMeta .status-open{background:#0a524a}
@@ -382,7 +387,11 @@ body:has(.shell[data-theme=dark]){background:#191814}
   .shell .recordTable td:first-child{flex-wrap:wrap}
   .shell .recordTable td::before{content:attr(data-label);color:#65625a;font-weight:600;flex:none;text-align:left}
   .shell .recordTable .recordLink{min-height:44px;justify-content:flex-end;text-align:right}
-  .shell .recordTable .recordId{flex-basis:100%}
+  /* Customer name with its short ID right under it, both on the value side of the card row. */
+  .shell .recordTable td:has(>.recordId){display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;row-gap:0;align-items:center}
+  .shell .recordTable td:has(>.recordId)::before{grid-row:span 2}
+  .shell .recordTable td:has(>.recordId) .recordLink{justify-self:end;min-height:32px}
+  .shell .recordTable td:has(>.recordId) .recordId{grid-column:2;justify-self:end}
   .shell[data-theme=dark] .recordTable tr{background:#22211c}
   .shell[data-theme=dark] .recordTable td::before{color:#cbc7bd}
 }

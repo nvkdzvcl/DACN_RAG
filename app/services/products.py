@@ -10,6 +10,14 @@ def price_text(price):
     return 'Liên hệ' if price is None else f'{price:,}'.replace(',', '.') + '₫'
 
 
+# Older demo data put this sentence on every product; customers now see it once, at the top of the product page.
+DEMO_NOTE = 'Giá minh họa cho bản demo đồ án.'
+
+
+def customer_description(product):
+    return None if product.description == DEMO_NOTE else product.description
+
+
 def product_data(product):
     return {'id': product.id, 'name': product.name, 'category': product.category, 'price': product.price,
             'in_stock': product.stock > 0, 'stock': product.stock, 'active': product.active, 'url': product.url,

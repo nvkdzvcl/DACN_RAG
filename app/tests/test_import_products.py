@@ -49,7 +49,7 @@ class ImportProductsTests(unittest.TestCase):
         self.assertIn('Imported: 24 new, 0 updated, 0 unchanged', first.stdout, first.stderr)
         catalogue = self.products()
         self.assertEqual(catalogue['iPhone 16 128GB'].price, 19_990_000)
-        self.assertEqual(catalogue['iPhone 16 128GB'].description, 'Giá minh họa cho bản demo đồ án.')
+        self.assertIsNone(catalogue['iPhone 16 128GB'].description)
         self.assertFalse(catalogue['Xiaomi Redmi Note 14 8GB/128GB'].in_stock)
         again = self.run_cli()
         self.assertIn('0 new, 0 updated, 24 unchanged', again.stdout)

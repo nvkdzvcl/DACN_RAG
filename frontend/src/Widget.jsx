@@ -13,7 +13,7 @@ import AuthLayout, { AuthInput } from './AuthLayout';
 import CustomerEmail, { takeEmailLink } from './CustomerEmail';
 import { clearDrafts, useDrafts } from './drafts';
 import PasswordRules from './PasswordRules';
-import { citationLabel, conversationStatuses, formatDateTime, initials } from './shared';
+import { citationLabel, conversationStatuses, formatDateTime, formatDue, formatMinutes, initials, parse } from './shared';
 import './redesign.css';
 import './redesign-pages.css';
 
@@ -47,6 +47,13 @@ async function request(path, options = {}) {
 // Order steps are inferred from the current status only; the backend keeps no per-step timestamps.
 const orderSteps = ['Đã đặt', 'Đã thanh toán', 'Đang giao', 'Đã giao'];
 const orderStep = { processing: 0, paid: 1, shipping: 2, shipped: 2, delivered: 3 };
+// " · đã chờ 2 giờ 5 phút · nhân viên phản hồi trước 14:30": a wait of days reads in days, and a passed deadline says so with its date.
+function waitingText(handoff) {
+  const requested = parse(handoff.requested_at), due = parse(handoff.due_at);
+  const waited = requested ? ` · đã chờ ${formatMinutes(Math.max(1, Math.round((Date.now() - requested.getTime()) / 60000)))}` : '';
+  if (!due) return waited;
+  return waited + (due.getTime() < Date.now() ? ` · đã quá thời gian phản hồi dự kiến (${formatDue(due)}), nhân viên sẽ phản hồi sớm nhất có thể` : ` · nhân viên phản hồi trước ${formatDue(due)}`);
+}
 function OrderResult({ order, onAsk, onHandoff }) {
   const label = order.awaiting_payment ? 'Chờ thanh toán' : orderStatuses[order.status] || order.status, step = orderStep[order.status];
   const [payment, setPayment] = useState(null), [payError, setPayError] = useState(''), [payBusy, setPayBusy] = useState(false);
@@ -402,7 +409,7 @@ export default function Widget() {
             <label>Mã truy cập<input name="code" type="password" required minLength={43} maxLength={43} autoComplete="off" spellCheck={false} /></label>
             <button type="submit">Xác nhận quyền tra đơn</button></fieldset></form>
         </details>}
-        {session.status === 'handoff_requested' && session.handoff ? <div className="widgetStatus widgetWaiting" role="status"><p><b>Đang chờ nhân viên</b> · đã chờ {Math.max(1, Math.round((Date.now() - Date.parse(session.handoff.requested_at + (/[zZ]|[+-]\d\d:?\d\d$/.test(session.handoff.requested_at) ? '' : 'Z'))) / 60000))} phút{session.handoff.due_at && <> · nhân viên phản hồi trước {formatDateTime(session.handoff.due_at).slice(-5)}</>}. Bạn có thể để lại thêm thông tin; AI tạm dừng trả lời.</p>
+        {session.status === 'handoff_requested' && session.handoff ? <div className="widgetStatus widgetWaiting" role="status"><p><b>Đang chờ nhân viên</b>{waitingText(session.handoff)}. Bạn có thể để lại thêm thông tin; AI tạm dừng trả lời.</p>
           {session.handoff.can_cancel && <button type="button" onClick={cancelHandoff} disabled={handoffBusy || historyLoading}>{handoffBusy ? 'Đang hủy...' : 'Hủy yêu cầu, hỏi trợ lý AI'}</button>}</div>
         : session.status !== 'open' && <p className="widgetStatus" role="status">{closed ? 'Hội thoại đã đóng. Chọn Kết thúc để bắt đầu phiên mới.' : session.status === 'resolved' ? 'Yêu cầu đã giải quyết. Nhắn tiếp nếu cần hỗ trợ thêm; yêu cầu mới sẽ chuyển vào hàng chờ nhân viên.' : session.status === 'assigned' ? 'Nhân viên đã nhận hội thoại. Bạn có thể nhắn tiếp.' : 'Đã chuyển yêu cầu. Bạn có thể để lại thêm thông tin.'} AI đã dừng trả lời.</p>}
         {notice && <p className="widgetStatus" role="status">{notice}</p>}{error && <p className="widgetError" role="alert">{error}</p>}
@@ -424,7 +431,7 @@ export default function Widget() {
     <form key={authMode} onSubmit={authenticate} aria-busy={busy}><fieldset disabled={busy}>
       {authMode === 'register' && <AuthInput label="Tên hiển thị" name="display_name" autoComplete="name" required maxLength={80} placeholder="Nhập tên của bạn" />}
       <AuthInput label="Email" name="email" type="email" required maxLength={254} autoComplete="username" placeholder="Nhập địa chỉ email của bạn" />
-      <AuthInput label="Mật khẩu" name="password" type="password" required minLength={authMode === 'register' ? 8 : 1} pattern={authMode === 'register' ? PASSWORD_RULE : undefined} title={authMode === 'register' ? PASSWORD_HINT : undefined} maxLength={128} autoComplete={authMode === 'register' ? 'new-password' : 'current-password'} placeholder={authMode === 'register' ? 'Tối thiểu 8 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt' : 'Nhập mật khẩu'} onChange={event => setPasswordDraft(event.target.value)} />
+      <AuthInput label="Mật khẩu" name="password" type="password" required minLength={authMode === 'register' ? 8 : 1} pattern={authMode === 'register' ? PASSWORD_RULE : undefined} title={authMode === 'register' ? PASSWORD_HINT : undefined} maxLength={128} autoComplete={authMode === 'register' ? 'new-password' : 'current-password'} placeholder={authMode === 'register' ? 'Tối thiểu 8 ký tự' : 'Nhập mật khẩu'} onChange={event => setPasswordDraft(event.target.value)} />
       {authMode === 'register' && <PasswordRules value={passwordDraft} />}
       {authMode === 'register' && <><AuthInput label="Nhập lại mật khẩu" name="confirm" type="password" required minLength={8} maxLength={128} pattern={PASSWORD_RULE} title={PASSWORD_HINT} autoComplete="new-password" placeholder="Nhập lại mật khẩu của bạn" /><small>Email dùng để xác minh tài khoản và khôi phục mật khẩu; email không tự cấp quyền xem đơn hàng.</small></>}
       <button className="authSubmit"><ArrowRight size={18} />{busy ? 'Đang xử lý...' : authMode === 'register' ? 'Tạo tài khoản' : 'Đăng nhập'}</button>

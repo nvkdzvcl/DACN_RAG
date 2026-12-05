@@ -95,8 +95,8 @@ function Checkout({ product, request, onClose, onOrders, onExpired }) {
             <label><input type="radio" name="payment_method" value="cod" checked={form.payment_method === 'cod'} onChange={field('payment_method')} />
               <span><b>Thanh toán khi nhận hàng</b><small>Trả tiền mặt cho nhân viên giao hàng</small></span></label>
           </fieldset>
-          {error && <p className="widgetError" role="alert">{error}</p>}
-          <button type="submit" className="checkoutSubmit" disabled={busy || !form.payment_method}>{busy ? 'Đang tạo đơn...' : form.payment_method === 'cod' ? 'Đặt hàng' : 'Đặt hàng và lấy mã QR'}</button>
+          <div className="checkoutActions">{error && <p className="widgetError" role="alert">{error}</p>}
+            <button type="submit" className="checkoutSubmit" disabled={busy || !form.payment_method}>{busy ? 'Đang tạo đơn...' : form.payment_method === 'cod' ? 'Đặt hàng' : 'Đặt hàng và lấy mã QR'}</button></div>
         </form>}
     </div>
   </div>;
@@ -116,7 +116,7 @@ export default function CustomerProducts({ request, onAsk, signedIn = false, onL
   // Reload stock after an order so the card shows what is left.
   function closeCheckout(result) { setBuying(null); if (result) setVersion(v => v + 1); }
   return <section className="portalPage productsPage" aria-label="Sản phẩm">
-    <div className="portalPageHead"><div><h1>Sản phẩm</h1><p>Giá tham khảo, có thể thay đổi. Bấm Mua ngay để tạo đơn và nhận mã VietQR; hỏi trợ lý về bảo hành, trả góp.</p></div></div>
+    <div className="portalPageHead"><div><h1>Sản phẩm</h1><p>Giá minh họa cho bản demo đồ án, có thể thay đổi. Bấm Mua ngay để tạo đơn và nhận mã VietQR; hỏi trợ lý về bảo hành, trả góp.</p></div></div>
     {error && <p className="widgetError" role="alert">{error}</p>}
     {!data && !error && <p className="historyState" role="status">Đang tải sản phẩm...</p>}
     {data && !data.products.length && <div className="portalEmpty"><p>Cửa hàng chưa đăng sản phẩm nào.</p></div>}

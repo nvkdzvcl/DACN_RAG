@@ -193,6 +193,11 @@ class TelegramShopTests(unittest.TestCase):
         self.assertEqual(ids, [cod.id, order.id])
         waiting = agent.get('/api/v1/workspace/orders', params={'status': 'awaiting_payment'}).json()['items']
         self.assertEqual([item['id'] for item in waiting], [order.id])
+        # "Đang xử lý" leaves out the unpaid transfer, and the summary counts it under its own label.
+        processing = agent.get('/api/v1/workspace/orders', params={'status': 'processing'}).json()['items']
+        self.assertEqual([item['id'] for item in processing], [cod.id])
+        counts = agent.get('/api/v1/workspace/summary').json()['order_statuses']
+        self.assertEqual((counts.get('awaiting_payment'), counts.get('processing')), (1, 1))
         found = agent.get('/api/v1/workspace/orders', params={'q': '0987654321'}).json()['items']
         self.assertEqual([item['id'] for item in found], [cod.id])
         self.assertEqual(agent.get('/api/v1/workspace/orders', params={'status': 'unpaid'}).status_code, 422)

@@ -47,7 +47,8 @@
 .shell .chatText b { color: var(--rd-ink); }
 .shell .chatText .chatMeta { gap: 6px; margin-top: 6px; color: var(--rd-muted); font-size: 11.5px; }
 .shell .chatText .chatMeta > .statusPill { padding: 1px 8px; font-size: 11px; line-height: 1.5; }
-.shell .chatText .chatMeta > span:not(.statusPill) { background: transparent; padding: 0; }
+.shell .chatText .chatMeta > span:not(.statusPill):not(.slaBadge) { background: transparent; padding: 0; }
+.shell .chatText .chatMeta > .slaBadge { padding: 1px 6px; border-radius: 4px; font-size: 11px; line-height: 1.5; }
 .shell .chat .slaBadge { margin-top: 6px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
 
 /* Conversation. */

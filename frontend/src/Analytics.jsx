@@ -7,7 +7,7 @@ import { channelNames, formatDate, formatDateTime, formatMinutes } from './share
 // Figures the Overview does not show: totals for the period, the first-response SLA breakdown,
 // channels and current orders. Built from the same components as the Overview (redesign-staff.css).
 const slaRows = [['met', 'Phản hồi đúng hạn', ''], ['breached', 'Phản hồi trễ', 'bad'], ['on_track', 'Đang chờ, trong hạn', ''], ['overdue', 'Đang chờ, quá hạn', 'bad'], ['cancelled', 'Kết thúc trước phản hồi', '']];
-const orderLabels = { processing: 'Đang xử lý', paid: 'Đã thanh toán', shipping: 'Đang giao', shipped: 'Đã gửi hàng', delivered: 'Đã giao', cancelled: 'Đã hủy' };
+const orderLabels = { awaiting_payment: 'Chờ thanh toán', processing: 'Đang xử lý', paid: 'Đã thanh toán', shipping: 'Đang giao', shipped: 'Đã gửi hàng', delivered: 'Đã giao', cancelled: 'Đã hủy' };
 const number = value => new Intl.NumberFormat('vi-VN').format(value || 0);
 
 export default function Analytics({ request, onExpired }) {
@@ -39,7 +39,7 @@ export default function Analytics({ request, onExpired }) {
             {channels.length ? channels.map(([name, count]) => <div className="ovRow ovLine" key={name}><span>{channelNames[name] || name}</span><span className="ovMeter"><i style={{ width: `${(100 * count) / maxChannel}%` }} /></span><b>{number(count)}</b></div>) : <p className="ovEmpty">Chưa có hội thoại trong khoảng này.</p>}
           </article>
           <article className="ovPanel"><h2>Đơn hàng hiện tại</h2><p>Theo trạng thái, không phụ thuộc khoảng thống kê</p>
-            {Object.keys(data.order_statuses).length ? <div className="ovPills">{Object.entries(data.order_statuses).map(([status, count]) => <span key={status}><span className={`statusPill order-${status}`}>{orderLabels[status] || status}</span><b>{number(count)}</b></span>)}</div> : <p className="ovEmpty">Chưa có đơn hàng.</p>}
+            {Object.keys(data.order_statuses).length ? <div className="ovPills">{Object.entries(data.order_statuses).map(([status, count]) => <span key={status}><span className={`statusPill order-${status === 'awaiting_payment' ? 'awaiting' : status}`}>{orderLabels[status] || status}</span><b>{number(count)}</b></span>)}</div> : <p className="ovEmpty">Chưa có đơn hàng.</p>}
           </article>
         </div>
       </div>

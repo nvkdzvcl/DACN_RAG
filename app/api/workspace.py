@@ -272,6 +272,10 @@ def orders(q: str = Query('', max_length=160), status: OrderStatus | Literal['aw
         # Bank-transfer shop orders the staff have not marked paid yet (same rule as shop.awaiting_payment).
         query = query.filter(Order.status == 'processing', Order.pay_amount.isnot(None),
                              or_(Order.payment_method.is_(None), Order.payment_method != 'cod'))
+    elif status == 'processing':
+        # Without the orders above, which the list labels Chờ thanh toán.
+        query = query.filter(Order.status == 'processing', or_(Order.pay_amount.is_(None), Order.pay_amount == 0,
+                                                               Order.payment_method == 'cod'))
     elif status:
         query = query.filter(Order.status == status)
     if customer_id:
@@ -367,7 +371,9 @@ def summary(days: int = Query(7), db: Session = Depends(get_db)):
     totals = {name: db.query(model).count() for name, model in [('customers', Customer), ('orders', Order), ('conversations', Conversation), ('documents', KnowledgeDocument)]}
     return {'days': days, 'start': start, 'end': now, 'timezone': REPORT_TZ.tzname(None), 'totals': totals,
             'conversation_statuses': grouped(Conversation, Conversation.status),
-            'order_statuses': grouped(Order, Order.status),
+            # Unpaid bank-transfer orders count as 'awaiting_payment', the label the order list shows for them.
+            'order_statuses': dict(Counter('awaiting_payment' if awaiting_payment(o) else o.status
+                                           for o in db.query(Order.status, Order.payment_method, Order.pay_amount))),
             'period': {'conversations': len(chats), 'tickets': len(tickets),
                        'messages': db.query(Message).filter(Message.created_at >= start, Message.created_at <= now).count(),
                        'channels': dict(Counter(c.channel for c in chats)),
